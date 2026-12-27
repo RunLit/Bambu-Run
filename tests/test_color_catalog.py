@@ -6,7 +6,7 @@ from django.core.management import call_command
 from django.urls import reverse
 
 from bambu_run.models import Filament, FilamentColor, FilamentStock
-from bambu_run.stock import take_box_for_new_spool
+from bambu_run.stock import add_boxes, count_opened, product_options, take_box_for_new_spool
 from bambu_run.utils import match_filament_color
 
 CATALOG = Path(__file__).parent.parent / "docs" / "Bambu_Color_Catalog"
@@ -34,6 +34,11 @@ def make_color(name, code, sub_type, type="PLA", **kwargs):
     ("PA-GF", "PA6-GF", "75AED8", "Blue"),
     ("ASA-AERO", "ASA-Aero", "F5F1DD", "White"),
     ("PLA-S", "Support for PLA/PETG", "000000", "Black"),
+    # Real tags whose color differs from Bambu Lab's own list
+    ("PLA", "PLA Wood", "3F231C", "Rosewood"),
+    ("ABS", "ABS", "FFB81C", "Yellow"),
+    ("ASA", "ASA", "FFFFFF", "White"),
+    ("PA-S", "Support For PA", "C0DF16", "Green"),
 ])
 def test_catalog_names_what_the_printer_reports(catalog, type, sub_type, code, name):
     assert match_filament_color(type, sub_type, code).color_name == name
@@ -111,3 +116,23 @@ def test_adding_an_existing_color_by_hand_shows_an_error(client, django_user_mod
         "color_name": "Beige", "color_hex_input": "#DFD1A7", "filament_type_fk": beige.filament_type_fk_id})
     assert response.status_code == 200
     assert "already exists" in response.content.decode()
+
+
+def test_a_color_with_two_codes_is_one_product(catalog):
+    codes = FilamentColor.objects.filter(color_name="Rosewood")
+    listed, on_tag = codes.get(color_code="4C241C"), codes.get(color_code="3F231C")
+    assert [option["name"] for option in product_options()].count("Rosewood PLA Wood") == 1
+
+    boxes = FilamentStock.objects.create(filament_color=listed, sealed_count=2)
+    take_box_for_new_spool(Filament.objects.create(
+        type="PLA", sub_type="PLA Wood", brand="Bambu Lab", color="Rosewood", color_hex="#3F231C",
+        remaining_percent=100))
+    boxes.refresh_from_db()
+    assert boxes.sealed_count == 1
+    assert count_opened()[listed.pk] == count_opened()[on_tag.pk] == 1
+
+
+def test_adding_the_other_code_adds_to_the_same_boxes(catalog):
+    for color in FilamentColor.objects.filter(color_name="Rosewood"):
+        add_boxes(color, 2)
+    assert FilamentStock.objects.get().sealed_count == 4

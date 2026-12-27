@@ -4,3 +4,4 @@ Clay Brown	#995F11
 Classic Birch	#918669
 White Oak	#D6CCA3
 Ochre Yellow	#C98935
+Rosewood	#3F231C

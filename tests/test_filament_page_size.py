@@ -42,3 +42,13 @@ def test_page_links_keep_the_filters(user_client):
 def test_dropdown_is_shown_even_on_one_page(user_client):
     page = user_client.get(reverse(URL), {"per_page": "all"}).content.decode()
     assert '<option value="all" selected>' in page
+
+
+def test_dropdown_sits_in_the_filter_bar(user_client):
+    page = user_client.get(reverse(URL)).content.decode()
+    filters = page[page.index('name="search"'):page.index(">Filter</button>")]
+    assert 'name="per_page"' in filters
+
+
+def test_rows_stay_on_one_line(user_client):
+    assert '<table class="table table-hover table-sm text-nowrap">' in user_client.get(reverse(URL)).content.decode()

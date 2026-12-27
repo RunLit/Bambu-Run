@@ -48,3 +48,4 @@ Nardo Gray
 Hex:#757575
 Charcoal
 Hex:#000000
+Ice Blue	#8BD5EE

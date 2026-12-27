@@ -64,7 +64,7 @@
                 <div class="col-md-3">
                     <input type="text" name="search" class="form-control" placeholder="Search..." value="{{ request.GET.search }}">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md">
                     <select name="type" class="form-select">
                         <option value="">All Types</option>
                         {% for type in filament_types %}
@@ -72,14 +72,14 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md">
                     <select name="loaded" class="form-select">
                         <option value="">All Spools</option>
                         <option value="yes" {% if request.GET.loaded == 'yes' %}selected{% endif %}>Loaded in AMS</option>
                         <option value="no" {% if request.GET.loaded == 'no' %}selected{% endif %}>Not Loaded</option>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md">
                     <select name="ams_type" class="form-select">
                         <option value="">All AMS Types</option>
                         {% for at in ams_type_choices %}
@@ -87,7 +87,15 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md">
+                    <!-- Remembered in this browser -->
+                    <select name="per_page" class="form-select" aria-label="Spools per page" onchange="this.form.submit()">
+                        {% for size in page_sizes %}
+                        <option value="{{ size }}"{% if size == page_size %} selected{% endif %}>{% if size == 'all' %}Show all{% else %}{{ size }} per page{% endif %}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-auto">
                     <button type="submit" class="btn btn-secondary">Filter</button>
                     <a href="{% url 'bambu_run:filament_list' %}" class="btn btn-outline-secondary">Reset</a>
                 </div>
@@ -99,7 +107,7 @@
     <div class="card">
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-hover">
+                <table class="table table-hover table-sm text-nowrap">
                     <thead>
                         <tr>
                             <th class="align-middle">SN</th>
@@ -150,7 +158,7 @@
                                 {% endif %}
                             </td>
                             <td class="align-middle">
-                                <div class="progress" style="height: 20px;">
+                                <div class="progress" style="height: 20px; min-width: 80px;">
                                     <div class="progress-bar {% if filament.remaining_percent < 20 %}bg-danger{% elif filament.remaining_percent < 50 %}bg-warning{% else %}bg-success{% endif %}"
                                          style="width: {{ filament.remaining_percent }}%;">
                                         {{ filament.remaining_percent }}%
@@ -191,20 +199,6 @@
                     </tbody>
                 </table>
             </div>
-
-            <!-- Page size: remembered in this browser -->
-            <form method="get" class="d-flex justify-content-end align-items-center gap-2 mb-3">
-                {% for name, value in request.GET.items %}{% if name != 'page' and name != 'per_page' %}
-                <input type="hidden" name="{{ name }}" value="{{ value }}">
-                {% endif %}{% endfor %}
-                <label for="per-page" class="text-body-secondary text-nowrap">Spools per page</label>
-                <select id="per-page" name="per_page" class="form-select form-select-sm w-auto" onchange="this.form.submit()">
-                    {% for size in page_sizes %}
-                    <option value="{{ size }}"{% if size == page_size %} selected{% endif %}>{% if size == 'all' %}All{% else %}{{ size }}{% endif %}</option>
-                    {% endfor %}
-                </select>
-                <noscript><button type="submit" class="btn btn-sm btn-secondary">Show</button></noscript>
-            </form>
 
             <!-- Pagination -->
             {% if is_paginated %}

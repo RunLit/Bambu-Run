@@ -64,6 +64,8 @@ PRINTER_TYPES = {
     "PPA-CF": "PPA-CF",
     "PPS-CF": "PPS-CF",
     "Support for ABS": "ABS-S",
+    "Support W": "PLA-S",
+    "Support for PA": "PA-S",
     "Support for PA/PET": "PA-S",
     "Support for PLA": "PLA-S",
     "Support for PLA/PETG": "PLA-S",

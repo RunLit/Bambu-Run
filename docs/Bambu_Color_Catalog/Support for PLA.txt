@@ -1,1 +1,3 @@
 White	#FFFFFF
+Black	#000000
+Nature	#00000000

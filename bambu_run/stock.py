@@ -55,9 +55,29 @@ def is_automatic(brand: str) -> bool:
     return brand.lower() == app_settings.AUTO_CREATE_BRAND.lower()
 
 
+def same_product(color: FilamentColor) -> List[FilamentColor]:
+    """
+    Return a color with its other codes, the color itself first.
+
+    Some RFID tags carry another code than Bambu Lab's own list: Rosewood is 4C241C there, 3F231C on the tag.
+    """
+    others = FilamentColor.objects.filter(brand=color.brand, color_name__iexact=color.color_name).exclude(pk=color.pk)
+    return [color] + [other for other in others if _product_id(other) == _product_id(color)]
+
+
+def _product_id(color: FilamentColor) -> Tuple[str, str, str, bool]:
+    material = material_key(color.filament_type, color.filament_sub_type)
+    return color.brand.lower(), material, color.color_name.lower(), color.is_transparent
+
+
 def count_opened() -> Counter:
-    """Count the opened spools of every product, leaving out the empty ones."""
-    return Counter(spool_key(spool) for spool in Filament.objects.exclude(remaining_percent=0))
+    """Count the opened spools of every product by color ID, leaving out the empty ones."""
+    spools = Counter(spool_key(spool) for spool in Filament.objects.exclude(remaining_percent=0))
+    colors = list(FilamentColor.objects.all())
+    products: Counter = Counter()
+    for color in colors:
+        products[_product_id(color)] += spools[color_key(color)]
+    return Counter({color.pk: products[_product_id(color)] for color in colors})
 
 
 @transaction.atomic
@@ -82,7 +102,9 @@ def change_sealed(
 
 def add_boxes(color: FilamentColor, boxes: int) -> None:
     """Put sealed boxes of a product on the shelf."""
-    stock, _ = FilamentStock.objects.get_or_create(filament_color=color)
+    stock = FilamentStock.objects.filter(filament_color__in=same_product(color)).first()
+    if not stock:
+        stock = FilamentStock.objects.create(filament_color=color)
     change_sealed(stock.pk, boxes, StockChange.Reason.ADDED)
 
 
@@ -96,13 +118,12 @@ def take_box_for_new_spool(spool: Filament) -> None:
         return
 
     key = spool_key(spool)
-    for stock in FilamentStock.objects.select_related("filament_color"):
-        if color_key(stock.filament_color) == key:
+    color = next((color for color in FilamentColor.objects.all() if color_key(color) == key), None)
+    if color:
+        stock = FilamentStock.objects.filter(filament_color__in=same_product(color)).first()
+        if stock:
             change_sealed(stock.pk, -1, StockChange.Reason.AMS, spool)
-            return
-
-    is_known_color = any(color_key(color) == key for color in FilamentColor.objects.all())
-    if not is_known_color and similar_stock(spool):
+    elif similar_stock(spool):
         StockChange.objects.create(reason=StockChange.Reason.AMS, status=StockChange.Status.PENDING, filament=spool)
 
 
@@ -189,10 +210,15 @@ def product_options() -> List[Dict[str, Any]]:
     """List every product the user can pick: the color catalogue, then opened spools that are not in it."""
     sealed = dict(FilamentStock.objects.values_list("filament_color_id", "sealed_count"))
     colors = list(FilamentColor.objects.all())
+    products: Dict[Tuple[str, str, str, bool], FilamentColor] = {}
+    for color in colors:
+        product_id = _product_id(color)
+        if product_id not in products or color.pk in sealed:
+            products[product_id] = color
     options = [
         {"id": color.pk, "name": color_product_name(color), "hex": color.get_hex_color(),
          "sealed": sealed.get(color.pk)}
-        for color in colors
+        for color in products.values()
     ]
 
     known = {color_key(color) for color in colors}

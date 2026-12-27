@@ -1,1 +1,2 @@
 White	#F5F1DD
+White	#E9E4D9

@@ -15,3 +15,7 @@ Purple	#8A75D1
 Sunflower Yellow	#FFB81C
 Bright Green	#97D700
 Hot Pink	#F277C6
+Blue	#0069B1
+Clear	#00000000
+Gold	#B28B33
+Lime Green	#7CD82B

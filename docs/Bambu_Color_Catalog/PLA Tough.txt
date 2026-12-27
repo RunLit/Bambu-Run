@@ -8,3 +8,4 @@ Black	#25282A
 Vermilion Red	#DD3C22
 White	#F9F7F4
 Yellow	#FEDB00
+Vermilion Red	#C00D1E

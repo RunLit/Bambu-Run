@@ -902,7 +902,7 @@ class StockListView(LoginRequiredMixin, TemplateView):
         opened = stock.count_opened()
         rows = list(FilamentStock.objects.select_related('filament_color'))
         for row in rows:
-            row.opened = opened[stock.color_key(row.filament_color)]
+            row.opened = opened[row.filament_color_id]
             row.total = row.sealed_count + row.opened
             row.is_automatic = stock.is_automatic(row.filament_color.brand)
             row.name = stock.color_product_name(row.filament_color)
