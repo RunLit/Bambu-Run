@@ -1,5 +1,10 @@
+from typing import Any, Dict
+
 from django import forms
+from django.db import transaction
+
 from .models import Filament, FilamentColor, FilamentType
+from .stock import add_boxes, color_key, product_key
 
 
 class FilamentTypeForm(forms.ModelForm):
@@ -241,3 +246,56 @@ class FilamentColorForm(forms.ModelForm):
             cleaned_data['brand'] = ft_fk.brand
 
         return cleaned_data
+
+
+class StockAddForm(forms.Form):
+    """Add sealed boxes of a product: one that is in the catalogue, or a new one"""
+
+    MAX_BOXES = 999
+
+    filament_color = forms.ModelChoiceField(queryset=FilamentColor.objects.all(), required=False)
+    boxes = forms.IntegerField(min_value=1, max_value=MAX_BOXES)
+    brand = forms.CharField(max_length=100, required=False)
+    type = forms.CharField(max_length=50, required=False)
+    sub_type = forms.CharField(max_length=100, required=False)
+    color_name = forms.CharField(max_length=100, required=False)
+    color_hex = forms.RegexField(
+        regex=r'^#[0-9A-Fa-f]{6}$', required=False, error_messages={'invalid': 'Use a color code like #7B3FA0.'}
+    )
+
+    def clean(self) -> Dict[str, Any]:
+        cleaned = super().clean()
+        if self.errors or cleaned.get('filament_color'):
+            return cleaned
+
+        for name in ('brand', 'type', 'color_name', 'color_hex'):
+            if not cleaned.get(name):
+                self.add_error(name, 'This field is required.')
+        if self.errors:
+            return cleaned
+
+        key = product_key(cleaned['brand'], cleaned['type'], cleaned['sub_type'], cleaned['color_hex'])
+        same_material = [color for color in FilamentColor.objects.all() if color_key(color)[:2] == key[:2]]
+        same_name = [c for c in same_material if c.color_name.lower() == cleaned['color_name'].lower()]
+        same_code = [c for c in same_material if color_key(c) == key]
+        if same_name:
+            cleaned['filament_color'] = same_name[0]
+        elif same_code:
+            self.add_error('color_hex', f'"{same_code[0].color_name}" already uses this exact color. '
+                                        'Pick that one, or choose a slightly different color.')
+        return cleaned
+
+    @transaction.atomic
+    def save(self) -> None:
+        """Create the product if it is new, then add the boxes."""
+        data = self.cleaned_data
+        color = data['filament_color']
+        if not color:
+            sub_type = data['sub_type'] or None
+            filament_type, _ = FilamentType.objects.get_or_create(
+                type=data['type'], sub_type=sub_type, brand=data['brand'])
+            color = FilamentColor.objects.create(
+                color_code=data['color_hex'].lstrip('#').upper(), color_name=data['color_name'],
+                filament_type_fk=filament_type, filament_type=data['type'], filament_sub_type=sub_type,
+                brand=data['brand'])
+        add_boxes(color, data['boxes'])

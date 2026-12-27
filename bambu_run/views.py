@@ -1,18 +1,20 @@
 from datetime import timedelta, datetime
 from django.views.generic import TemplateView, View, ListView, CreateView, UpdateView, DetailView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
-from django.http import Http404, JsonResponse
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.urls import reverse_lazy
 from django.contrib import messages
-from django.db.models import Q, Sum
+from django.db.models import ProtectedError, Q, Sum
+from typing import Any, Dict, List
 import json
 import zoneinfo
 
+from . import stock
 from .conf import app_settings
-from .models import Printer, PrinterMetrics, Filament, FilamentColor, FilamentType, FilamentSnapshot, PrintJob, FilamentUsage, Hotend
-from .forms import FilamentForm, FilamentColorForm, FilamentTypeForm
+from .models import Printer, PrinterMetrics, Filament, FilamentColor, FilamentType, FilamentSnapshot, PrintJob, FilamentUsage, Hotend, FilamentStock, StockChange
+from .forms import FilamentForm, FilamentColorForm, FilamentTypeForm, StockAddForm
 
 # Every field the chart serializers read must be listed here. A field that is
 # accessed but missing triggers a deferred-field load — one extra SELECT per row,
@@ -833,6 +835,121 @@ class FilamentDetailView(LoginRequiredMixin, DetailView):
         return context
 
 
+# ==================== Stock Views ====================
+
+class StockListView(LoginRequiredMixin, TemplateView):
+    """Sealed boxes next to opened spools, per product"""
+
+    template_name = 'bambu_run/stock_list.html'
+    RECENT_CHANGES = 10
+
+    def can_edit_stock(self) -> bool:
+        """Whether to show the controls. Override it in projects that have read-only users."""
+        return True
+
+    def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        rows = self._get_rows()
+        can_edit = self.can_edit_stock()
+        context.update({
+            'bambu_run_base_template': app_settings.BASE_TEMPLATE,
+            'can_edit_stock': can_edit,
+            'default_brand': app_settings.AUTO_CREATE_BRAND,
+            'rows': rows,
+            'total_sealed': sum(row.sealed_count for row in rows),
+            'total_opened': sum(row.opened for row in rows),
+            'total_run_out': sum(not row.sealed_count for row in rows),
+            'filament_types': sorted({row.filament_color.filament_type for row in rows}),
+            'changes': self._get_changes(),
+            'questions': self._get_questions(),
+            'product_options': stock.product_options() if can_edit else [],
+            'existing_types': FilamentType.objects.values_list('type', flat=True).distinct().order_by('type'),
+            'existing_brands': FilamentType.objects.values_list('brand', flat=True).distinct().order_by('brand'),
+        })
+        return context
+
+    def _get_rows(self) -> List[FilamentStock]:
+        opened = stock.count_opened()
+        rows = list(FilamentStock.objects.select_related('filament_color'))
+        for row in rows:
+            row.opened = opened[stock.color_key(row.filament_color)]
+            row.total = row.sealed_count + row.opened
+            row.is_automatic = stock.is_automatic(row.filament_color.brand)
+            row.name = stock.color_product_name(row.filament_color)
+        return rows
+
+    def _get_changes(self) -> List[StockChange]:
+        shown = [StockChange.Status.APPLIED, StockChange.Status.UNDONE]
+        changes = list(
+            StockChange.objects.filter(status__in=shown, stock__isnull=False)
+            .select_related('stock__filament_color', 'filament')[:self.RECENT_CHANGES]
+        )
+        for change in changes:
+            change.name = stock.color_product_name(change.stock.filament_color)
+        return changes
+
+    def _get_questions(self) -> List[StockChange]:
+        questions = list(
+            StockChange.objects.filter(status=StockChange.Status.PENDING, filament__isnull=False)
+            .select_related('filament')
+        )
+        for question in questions:
+            question.options = stock.similar_stock(question.filament)
+            for option in question.options:
+                option.name = stock.color_product_name(option.filament_color)
+        return [question for question in questions if question.options]
+
+
+class StockAddView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest) -> HttpResponse:
+        form = StockAddForm(request.POST)
+        if not form.is_valid():
+            return JsonResponse({'errors': form.errors}, status=400)
+        form.save()
+        return redirect('bambu_run:stock_list')
+
+
+class StockAdjustView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+    ALLOWED_CHANGES = {'1': 1, '-1': -1}
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        change = self.ALLOWED_CHANGES.get(request.POST.get('change', ''))
+        if change is None:
+            return HttpResponseBadRequest('change must be 1 or -1')
+        get_object_or_404(FilamentStock, pk=pk)
+        stock.change_sealed(pk, change, StockChange.Reason.MANUAL)
+        return redirect('bambu_run:stock_list')
+
+
+class StockOpenView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        get_object_or_404(FilamentStock, pk=pk)
+        stock.open_box(pk)
+        return redirect('bambu_run:stock_list')
+
+
+class StockUndoView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        stock.undo_change(pk)
+        return redirect('bambu_run:stock_list')
+
+
+class StockAnswerView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        answer = request.POST.get('stock', '')
+        stock.answer_question(pk, int(answer) if answer.isdecimal() else None)
+        return redirect('bambu_run:stock_list')
+
+
 # ==================== FilamentColor Views ====================
 
 class FilamentColorListView(LoginRequiredMixin, ListView):
@@ -918,6 +1035,12 @@ class FilamentColorDeleteView(LoginRequiredMixin, DeleteView):
     def delete(self, request, *args, **kwargs):
         messages.success(request, f"Color '{self.get_object().color_name}' deleted successfully!")
         return super().delete(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        try:
+            return super().form_valid(form)
+        except ProtectedError:
+            return self.render_to_response(self.get_context_data(form=form, has_stock=True))
 
 
 # ==================== FilamentType Views ====================

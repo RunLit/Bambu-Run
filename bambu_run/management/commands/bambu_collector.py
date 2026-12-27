@@ -23,6 +23,7 @@ from django.utils import timezone
 
 from bambu_run.conf import app_settings
 from bambu_run.models import Filament, Printer, PrinterMetrics
+from bambu_run.stock import take_box_for_new_spool
 from bambu_run.utils import clean_rfid, strip_color_padding
 
 logger = logging.getLogger("bambu_run.collector")
@@ -484,6 +485,9 @@ class Command(BaseCommand):
             f"Auto-created filament: {filament.brand} {filament.type} "
             f"{filament.sub_type} - {filament.color} (SN: {tray_uuid[:16] if tray_uuid else 'N/A'}...)"
         )
+
+        if tray_uuid or tag_uid:
+            take_box_for_new_spool(filament)
 
         return filament
 

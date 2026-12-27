@@ -17,6 +17,14 @@ urlpatterns = [
     path("filaments/<int:pk>/edit/", views.FilamentUpdateView.as_view(), name="filament_update"),
     path("filaments/<int:pk>/delete/", views.FilamentDeleteView.as_view(), name="filament_delete"),
 
+    # Sealed stock routes
+    path("filaments/stock/", views.StockListView.as_view(), name="stock_list"),
+    path("filaments/stock/add/", views.StockAddView.as_view(), name="stock_add"),
+    path("filaments/stock/<int:pk>/adjust/", views.StockAdjustView.as_view(), name="stock_adjust"),
+    path("filaments/stock/<int:pk>/open/", views.StockOpenView.as_view(), name="stock_open"),
+    path("filaments/stock/changes/<int:pk>/undo/", views.StockUndoView.as_view(), name="stock_undo"),
+    path("filaments/stock/changes/<int:pk>/answer/", views.StockAnswerView.as_view(), name="stock_answer"),
+
     # FilamentColor management routes
     path("filament-colors/", views.FilamentColorListView.as_view(), name="filament_color_list"),
     path("filament-colors/add/", views.FilamentColorCreateView.as_view(), name="filament_color_create"),

@@ -139,3 +139,57 @@
 .ams-badge-bg- {
     border-left: 3px solid var(--ams-group-border-color);
 }
+
+/* Stock page */
+.stock-swatch {
+    display: inline-block;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 4px;
+    border: 1px solid #ddd;
+}
+
+.stock-swatch-sm {
+    width: 20px;
+    height: 20px;
+}
+
+.stock-swatch-clear {
+    background: repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 0 0/10px 10px;
+}
+
+.stock-stepper {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.stock-stepper .btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+.stock-stepper b {
+    min-width: 2ch;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.stock-stepper .btn:not(:hover) {
+    color: var(--cui-body-color);
+}
+
+.stock-options {
+    max-height: 232px;
+    overflow: auto;
+}
+
+.stock-options .stock-create {
+    position: sticky;
+    bottom: 0;
+    color: var(--cui-link-color);
+}

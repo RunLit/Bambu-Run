@@ -15,6 +15,10 @@
                 <p>Are you sure you want to delete this filament color?</p>
             </div>
 
+            {% if has_stock %}
+            <div class="alert alert-danger">This color is on your Stock page, so it can't be deleted.</div>
+            {% endif %}
+
             <div class="mb-4">
                 <h5>Color Details:</h5>
                 <div class="row">

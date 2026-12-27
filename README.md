@@ -62,6 +62,7 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
   - [Managing Bambu-Run](#managing-bambu-run)
   - [Troubleshooting (Native)](#troubleshooting-native)
 - [Docker Setup](#docker-setup)
+- [Tracking Unopened Spools](#tracking-unopened-spools)
 - [Batch Importing Filament Colors and Filament Types](#batch-importing-filament-colors-and-filament-types)
 
 ---
@@ -196,6 +197,14 @@ git pull && docker compose up -d --build        # update
 **Troubleshooting:** Auth errors → remove `BAMBU_TOKEN` from `.env` and re-run the auth step. No data → check `docker compose logs -f` for MQTT connection errors.
 
 ---
+
+## Tracking Unopened Spools
+
+Open **Filament Inventory → Stock** and use **Add Stock** to enter how many sealed boxes you have of each product. If a product isn't in the list, you can create it in the same window.
+
+- **Bambu Lab spools:** the first time the AMS reads a new spool's RFID, one box comes off the count.
+- **Spools without RFID:** press **I opened one** when you open a box.
+- Every change is listed under **Recent changes** and can be undone.
 
 ## Batch Importing Filament Colors and Filament Types
 

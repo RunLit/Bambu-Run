@@ -522,6 +522,69 @@ class Filament(models.Model):
             )
 
 
+class FilamentStock(models.Model):
+    """Sealed boxes of one product on the shelf"""
+
+    filament_color = models.OneToOneField(
+        'FilamentColor', on_delete=models.PROTECT, related_name='stock',
+        help_text="The product: brand, material and color"
+    )
+    sealed_count = models.PositiveIntegerField(default=0, help_text="Unopened boxes")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "infrastructure_filament_stock"
+        verbose_name = "Filament Stock"
+        verbose_name_plural = "Filament Stock"
+        ordering = [
+            'filament_color__filament_type', 'filament_color__filament_sub_type', 'filament_color__color_name'
+        ]
+
+    def __str__(self):
+        return f"{self.filament_color} x{self.sealed_count}"
+
+
+class StockChange(models.Model):
+    """One change to a sealed count, kept so it can be undone"""
+
+    class Reason(models.TextChoices):
+        ADDED = 'added', 'Added stock'
+        MANUAL = 'manual', 'Changed by hand'
+        OPENED = 'opened', 'You opened one'
+        AMS = 'ams', 'New spool loaded in AMS'
+
+    class Status(models.TextChoices):
+        APPLIED = 'applied', 'Applied'
+        UNDONE = 'undone', 'Undone'
+        PENDING = 'pending', 'Waiting for the user to pick the product'
+        DISMISSED = 'dismissed', 'Not from stock'
+
+    stock = models.ForeignKey(
+        'FilamentStock', null=True, blank=True, on_delete=models.CASCADE, related_name='changes',
+        help_text="Empty while the product is unknown"
+    )
+    change = models.IntegerField(default=0, help_text="Boxes added (positive) or taken (negative)")
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.APPLIED)
+    filament = models.ForeignKey(
+        'Filament', null=True, blank=True, on_delete=models.SET_NULL, related_name='stock_changes',
+        help_text="The spool that came out of the box"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "infrastructure_filament_stock_change"
+        verbose_name = "Stock Change"
+        verbose_name_plural = "Stock Changes"
+        ordering = ['-created_at', '-pk']
+        indexes = [models.Index(fields=['status', '-created_at'])]
+
+    def __str__(self):
+        return f"{self.change:+d} {self.stock or 'unknown product'} ({self.get_reason_display()})"
+
+
 class FilamentSnapshot(models.Model):
     """Links PrinterMetrics to Filament inventory with point-in-time AMS data"""
 
