@@ -1,0 +1,7 @@
+Royal Blue	#2842AD
+Jeans Blue	#6E88BC
+Lava Gray	#4D5054
+Matcha Green	#5C9748
+Black	#000000
+Iris Purple	#69398E
+Burgundy Red	#951E23

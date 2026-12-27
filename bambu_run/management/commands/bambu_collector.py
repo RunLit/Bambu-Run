@@ -433,7 +433,8 @@ class Command(BaseCommand):
             filament_type=type_val,
             filament_sub_type=sub_type,
             color_code=color_code,
-            brand=default_brand
+            brand=default_brand,
+            is_transparent=transparent,
         )
 
         if filament_color:

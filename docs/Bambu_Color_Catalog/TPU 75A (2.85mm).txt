@@ -1,0 +1,10 @@
+Black	#000000
+Lemon Yellow	#FBDB65
+Dark Ivory	#F1E6B2
+Dark Green	#617354
+Grass Green	#7CCC6C
+Mandarin Orange	#FFA06A
+Purple	#AD96DC
+Pink	#FABBCB
+Red	#E4002B
+Cyan	#00A3E1

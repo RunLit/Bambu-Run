@@ -1,0 +1,8 @@
+Black	#000000
+White	#FFFFFF
+Frozen	#40B6E4
+Blaze	#D21B3C
+Crystal Blue	#7EB4E1
+Quicksilver	#9EA2A2
+Grape Jelly	#D6ABFF
+Cocoa Brown	#5C4738

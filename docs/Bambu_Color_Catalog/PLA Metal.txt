@@ -1,0 +1,5 @@
+Iron Gray Metallic	#43403D
+Iridium Gold Metallic	#B39B84
+Oxide Green Metallic	#1D7C6A
+Cobalt Blue Metallic	#39699E
+Copper Brown Metallic	#AA6443

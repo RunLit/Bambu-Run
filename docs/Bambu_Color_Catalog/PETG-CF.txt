@@ -1,0 +1,6 @@
+Indigo Blue	#324585
+Titan Gray	#565656
+Malachite Green	#16B08E
+Black	#000000
+Violet Purple	#583061
+Brick Red	#9F332A

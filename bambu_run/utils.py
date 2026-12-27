@@ -2,7 +2,14 @@
 Utility functions for filament color matching
 """
 
-from typing import Optional
+import re
+from typing import TYPE_CHECKING, Optional
+
+if TYPE_CHECKING:
+    from .models import FilamentColor
+
+#: ``Filament.created_by`` of spools added by the collector.
+AUTO_CREATED_BY = 'Auto Detection'
 
 # BambuLab AMS reports colors as 8-char hex with an alpha channel suffix (e.g. '489FDFFF').
 # Opaque filaments use alpha 'FF'. Clear/transparent filaments use alpha '00' (e.g. '00000000').
@@ -41,61 +48,86 @@ def strip_color_padding(mqtt_color):
     return mqtt_color[:MQTT_COLOR_HEX_LENGTH].upper() if len(mqtt_color) >= MQTT_COLOR_HEX_LENGTH else mqtt_color.upper()
 
 
-def match_filament_color(filament_type, filament_sub_type, color_code, brand='Bambu Lab'):
+def material_key(type: str, sub_type: Optional[str]) -> str:
     """
-    Match a FilamentColor from database based on type, sub_type, color_code, and brand
+    Identify a material however it was written: "ASA-Aero" and "ASA Aero" are the same.
 
-    Returns:
-        FilamentColor instance or None
+    The sub type already names the material, and the printer's type can differ from the catalogue's
+    ("PA-GF" and "PA6" for "PA6-GF"), so the type only counts when there is no sub type.
+    """
+    return re.sub(r"[^a-z0-9+]", "", (sub_type or type).lower())
+
+
+def match_filament_color(
+    filament_type: str, filament_sub_type: Optional[str], color_code: Optional[str], brand: str = 'Bambu Lab',
+    is_transparent: bool = False,
+) -> Optional["FilamentColor"]:
+    """
+    Find the catalogue color of a spool.
+
+    A color of another material is never used: white is "Jade White" in PLA Basic, but "Ivory White" in PLA Matte.
+
+    :return: the color, or None when the catalogue doesn't have it
     """
     from .models import FilamentColor
 
     if not all([filament_type, color_code]):
         return None
 
-    # Try exact match first (with sub_type)
-    if filament_sub_type:
-        color_match = FilamentColor.objects.filter(
-            filament_type=filament_type,
-            filament_sub_type=filament_sub_type,
-            color_code=color_code,
-            brand=brand
-        ).first()
+    same_color = list(FilamentColor.objects.filter(
+        color_code__iexact=color_code, brand=brand, is_transparent=is_transparent))
+    same_type = [color for color in same_color if color.filament_type == filament_type]
+    if not filament_sub_type:
+        return next(iter(same_type), None)
 
-        if color_match:
-            return color_match
-
-    # Try match without sub_type (more flexible)
-    color_match = FilamentColor.objects.filter(
-        filament_type=filament_type,
-        color_code=color_code,
-        brand=brand
-    ).first()
-
-    return color_match
+    material = material_key(filament_type, filament_sub_type)
+    exact = [color for color in same_color if material_key(color.filament_type, color.filament_sub_type) == material]
+    any_sub_type = [color for color in same_type if not color.filament_sub_type]
+    return next(iter(exact + any_sub_type), None)
 
 
-def match_and_update_filament_color(filament_color):
+def match_and_update_filament_color(filament_color: "FilamentColor") -> int:
     """
-    Retroactively update all Filament spools that match this FilamentColor
+    Give every spool of this color its name.
 
-    Returns:
-        Number of Filament records updated
+    :return: number of spools updated
     """
     from .models import Filament
 
-    query_filters = {
-        'type': filament_color.filament_type,
-        'brand': filament_color.brand,
-    }
-
-    color_hex = f"#{filament_color.color_code}"
-    query_filters['color_hex'] = color_hex
-
+    same_color = Filament.objects.filter(
+        brand=filament_color.brand, color_hex__iexact=filament_color.get_hex_color(),
+        is_transparent=filament_color.is_transparent)
     if filament_color.filament_sub_type:
-        query_filters['sub_type'] = filament_color.filament_sub_type
+        material = material_key(filament_color.filament_type, filament_color.filament_sub_type)
+        matching = [spool.pk for spool in same_color if material_key(spool.type, spool.sub_type) == material]
+        same_color = Filament.objects.filter(pk__in=matching)
+    else:
+        same_color = same_color.filter(type=filament_color.filament_type)
+    return same_color.update(color=filament_color.color_name)
 
-    matching_filaments = Filament.objects.filter(**query_filters)
-    updated_count = matching_filaments.update(color=filament_color.color_name)
 
-    return updated_count
+def name_spools_from_catalog(brand: str) -> int:
+    """
+    Name the spools that never got a proper color name.
+
+    Only names the app chose itself are replaced: a hex code, or the name of another material's color
+    on a spool the AMS added. Names typed by the user stay.
+
+    :return: number of spools renamed
+    """
+    from .models import Filament, FilamentColor
+
+    renamed = 0
+    for spool in Filament.objects.filter(brand=brand).exclude(color_hex__isnull=True).exclude(color_hex=''):
+        code = spool.color_hex.lstrip('#')
+        color = match_filament_color(spool.type, spool.sub_type, code, brand, spool.is_transparent)
+        if not color or color.color_name == spool.color:
+            continue
+        is_hex_name = spool.color.lstrip('#').upper() == code.upper()
+        is_borrowed_name = spool.created_by == AUTO_CREATED_BY and FilamentColor.objects.filter(
+            brand=brand, color_code__iexact=code, color_name=spool.color).exists()
+        if is_hex_name or is_borrowed_name:
+            spool.color = color.color_name
+            spool.save(update_fields=['color', 'updated_at'])
+            renamed += 1
+    return renamed

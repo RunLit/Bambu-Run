@@ -1,4 +1,4 @@
-from typing import Any, Dict
+from typing import Any, Dict, Set
 
 from django import forms
 from django.db import transaction
@@ -139,7 +139,8 @@ class FilamentForm(forms.ModelForm):
                 filament_type=self.instance.type,
                 filament_sub_type=self.instance.sub_type,
                 color_code=color_code,
-                brand=self.instance.brand or 'Bambu Lab'
+                brand=self.instance.brand or 'Bambu Lab',
+                is_transparent=self.instance.is_transparent,
             )
             if suggested:
                 suggested_color = suggested
@@ -230,6 +231,10 @@ class FilamentColorForm(forms.ModelForm):
         self.fields['filament_type'].required = False
         self.fields['filament_sub_type'].required = False
         self.fields['brand'].required = False
+
+    def _get_validation_exclusions(self) -> Set[str]:
+        """Check for duplicates although ``is_transparent``, part of the unique rule, isn't on the form."""
+        return super()._get_validation_exclusions() - {'is_transparent'}
 
     def clean(self):
         cleaned_data = super().clean()

@@ -51,6 +51,9 @@ case "${1:-help}" in
         echo "Running migrations..."
         $MANAGE migrate --noinput
 
+        echo "Updating the filament color catalog..."
+        $MANAGE bambu_import_colors "$REPO_DIR/docs/Bambu_Color_Catalog/"
+
         echo "Collecting static files..."
         $MANAGE collectstatic --noinput --clear 2>/dev/null
 

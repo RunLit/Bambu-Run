@@ -208,7 +208,7 @@ Open **Filament Inventory → Stock** and use **Add Stock** to enter how many se
 
 ## Batch Importing Filament Colors and Filament Types
 
-Bambu-Run ships with a full Bambu Lab color catalog under `docs/Bambu_Color_Catalog/` (one `.txt` file per filament sub-type, e.g. `PLA Basic.txt`, `PETG HF.txt`). Importing these populates the **Filament Colors** database so the dashboard shows proper color names instead of raw hex codes.
+Bambu-Run ships with a full Bambu Lab color catalog under `docs/Bambu_Color_Catalog/` (one `.txt` file per filament sub-type, e.g. `PLA Basic.txt`, `PETG HF.txt`). Importing these populates the **Filament Colors** database so the dashboard shows proper color names instead of raw hex codes. Spools that already show a hex code get their name too, and `./native/bambu-run.sh update` imports new colors for you.
 
 ### Adding your own colors
 

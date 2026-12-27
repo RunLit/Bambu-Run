@@ -1,0 +1,17 @@
+Blue	#147BD1
+Silver	#EAECEB
+Green	#4CE4A0
+Copper	#5E4B3C
+Pink	#EEB1C1
+Purple	#854CE4
+Gilded Rose	#FF9425
+Midnight Blaze / Neon City	#0047BB
+Blue Hawaii	#418FDE
+Velvet Eclipse (Black-Red)	#000000
+White	#FFFFFF
+Gold	#E5B03D
+South Beach	#F772A4
+Aurora Purple	#7F3696
+Dawn Radiance	#EC984C
+Mystic Magenta	#720062
+Phantom Blue	#00629B

@@ -12,31 +12,32 @@ from django.db import transaction
 
 from .conf import app_settings
 from .models import Filament, FilamentColor, FilamentStock, StockChange
-from .utils import match_and_update_filament_color
+from .utils import match_and_update_filament_color, material_key, strip_color_padding
 
 #: A spool first seen below this was opened before, so it did not come out of a sealed box.
 NEW_SPOOL_MIN_PERCENT = 90
 FULL_PERCENT = 100
 
-ProductKey = Tuple[str, str, str]
+ProductKey = Tuple[str, str, str, bool]
 
 
-def product_key(brand: str, type: str, sub_type: Optional[str], color_hex: Optional[str]) -> ProductKey:
+def product_key(
+    brand: str, type: str, sub_type: Optional[str], color_hex: Optional[str], is_transparent: bool = False
+) -> ProductKey:
     """
     Identify a product, however its brand, material and color were written.
 
-    The sub type ("PLA Matte") already names the material, and the printer's base type can differ from the
-    catalogue's, so the type only counts when there is no sub type.
+    Clear and black share the color code 000000, so transparency is part of the key.
     """
-    return brand.lower(), (sub_type or type).lower(), (color_hex or "").lstrip("#").upper()
+    return brand.lower(), material_key(type, sub_type), (color_hex or "").lstrip("#").upper(), is_transparent
 
 
 def color_key(color: FilamentColor) -> ProductKey:
-    return product_key(color.brand, color.filament_type, color.filament_sub_type, color.color_code)
+    return product_key(color.brand, color.filament_type, color.filament_sub_type, color.color_code, color.is_transparent)
 
 
 def spool_key(spool: Filament) -> ProductKey:
-    return product_key(spool.brand, spool.type, spool.sub_type, spool.color_hex)
+    return product_key(spool.brand, spool.type, spool.sub_type, spool.color_hex, spool.is_transparent)
 
 
 def product_name(color_name: str, type: str, sub_type: Optional[str], brand: str) -> str:
@@ -137,7 +138,8 @@ def answer_question(question_id: int, stock_id: Optional[int]) -> None:
 
     # The printer knows the exact color, so the next spool of this product is recognised by itself.
     color = stock.filament_color
-    color.color_code = spool_key(spool)[2]
+    color.color_code = strip_color_padding(spool.color_hex.lstrip("#"))
+    color.is_transparent = spool.is_transparent
     if not any(color_key(other) == color_key(color) for other in FilamentColor.objects.exclude(pk=color.pk)):
         color.save()
         match_and_update_filament_color(color)

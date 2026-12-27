@@ -1,0 +1,7 @@
+Black	#000000
+Gray	#AFB1AE
+Silver	#959698
+White	#FFFFFF
+Orange	#DC3A27
+Yellow	#F4D53F
+Cyan	#009BD8

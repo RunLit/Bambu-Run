@@ -374,7 +374,8 @@ class FilamentColor(models.Model):
             models.Index(fields=['color_code', 'filament_type', 'filament_sub_type', 'brand']),
             models.Index(fields=['filament_type']),
         ]
-        unique_together = [['color_code', 'filament_type', 'filament_sub_type', 'brand']]
+        # Clear and black share the code 000000
+        unique_together = [['color_code', 'filament_type', 'filament_sub_type', 'brand', 'is_transparent']]
 
     def __str__(self):
         sub_type_info = f" {self.filament_sub_type}" if self.filament_sub_type else ""

@@ -1,0 +1,13 @@
+Baby Blue	#A8C6EE
+Blue	#008BDA
+Titan Gray	#5F6367
+Silver	#C8C8C8
+Candy Green	#018814
+Mint	#96DCB9
+Purple	#8671CB
+Candy Red	#D02727
+Rose Gold	#BA9594
+Pink	#F7ADA6
+White	#FFFFFF
+Champagne	#F3CFB2
+Gold	#F4A925

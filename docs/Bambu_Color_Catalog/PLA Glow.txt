@@ -1,0 +1,5 @@
+Glow Orange	#FF9D5B
+Glow Blue	#7AC0E9
+Glow Green	#A1FFAC
+Glow Pink	#F17B8F
+Glow Yellow	#F8FF80
