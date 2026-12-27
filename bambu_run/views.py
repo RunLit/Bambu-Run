@@ -6,8 +6,8 @@ from django.utils import timezone
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.urls import reverse_lazy
 from django.contrib import messages
-from django.db.models import ProtectedError, Q, Sum
-from typing import Any, Dict, List
+from django.db.models import ProtectedError, Q, QuerySet, Sum
+from typing import Any, Dict, List, Optional
 import json
 import zoneinfo
 
@@ -712,6 +712,33 @@ class FilamentListView(LoginRequiredMixin, ListView):
     template_name = 'bambu_run/filament_list.html'
     context_object_name = 'filaments'
     paginate_by = 20
+    PAGE_SIZES = {'20': 20, '50': 50, '100': 100, 'all': None}
+    PAGE_SIZE_COOKIE = 'bambu_run_spools_per_page'
+    PAGE_SIZE_COOKIE_AGE = 365 * 24 * 60 * 60
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """Show the list, and remember a newly chosen page size in the browser."""
+        response = super().get(request, *args, **kwargs)
+        chosen = request.GET.get('per_page')
+        if chosen in self.PAGE_SIZES:
+            response.set_cookie(
+                self.PAGE_SIZE_COOKIE, chosen, max_age=self.PAGE_SIZE_COOKIE_AGE, samesite='Lax', httponly=True)
+        return response
+
+    def _get_page_size(self) -> str:
+        """Return the size chosen now, else the remembered one, else the default."""
+        choices = (self.request.GET.get('per_page'), self.request.COOKIES.get(self.PAGE_SIZE_COOKIE))
+        return next((choice for choice in choices if choice in self.PAGE_SIZES), str(self.paginate_by))
+
+    def get_paginate_by(self, queryset: QuerySet) -> Optional[int]:
+        return self.PAGE_SIZES.get(self._get_page_size(), self.paginate_by)
+
+    def _get_filter_query(self) -> str:
+        """Return the active filters as "type=PLA&", to put in front of the page number."""
+        query = self.request.GET.copy()
+        for name in ('page', 'per_page'):
+            query.pop(name, None)
+        return f'{query.urlencode()}&' if query else ''
 
     def get_queryset(self):
         queryset = Filament.objects.all()
@@ -743,6 +770,9 @@ class FilamentListView(LoginRequiredMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['bambu_run_base_template'] = app_settings.BASE_TEMPLATE
+        context['page_sizes'] = list(self.PAGE_SIZES)
+        context['page_size'] = self._get_page_size()
+        context['filter_query'] = self._get_filter_query()
         context['total_spools'] = Filament.objects.count()
         context['loaded_spools'] = Filament.objects.filter(is_loaded_in_ams=True).count()
         context['low_filaments'] = Filament.objects.filter(remaining_percent__lt=20).count()
