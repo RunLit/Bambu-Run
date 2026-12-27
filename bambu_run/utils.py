@@ -2,9 +2,21 @@
 Utility functions for filament color matching
 """
 
+from typing import Optional
+
 # BambuLab AMS reports colors as 8-char hex with an alpha channel suffix (e.g. '489FDFFF').
 # Opaque filaments use alpha 'FF'. Clear/transparent filaments use alpha '00' (e.g. '00000000').
 MQTT_COLOR_HEX_LENGTH = 6
+
+
+def clean_rfid(value: Optional[str]) -> Optional[str]:
+    """
+    Return an RFID identifier from MQTT, or None when the printer reports no tag.
+
+    A spool without a readable tag is reported as an empty or all-zero ID, which must never be
+    treated as a real one: every such spool would look like the same spool.
+    """
+    return value if value and value.strip("0") else None
 
 
 def is_mqtt_color_transparent(mqtt_color):
