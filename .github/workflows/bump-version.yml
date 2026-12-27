@@ -10,7 +10,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   bump-version:
+    needs: tests
     runs-on: ubuntu-latest
     # Skip if this push was itself the version bump commit (prevents infinite loop)
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
@@ -24,6 +28,8 @@ jobs:
         with:
           # Need full git history and ability to push
           fetch-depth: 0
+          # Start from the newest main, so a queued run bumps the version the previous run made
+          ref: main
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Bump patch version in pyproject.toml
@@ -53,8 +59,13 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add pyproject.toml
           git commit -m "chore: bump version to ${{ steps.bump.outputs.new_version }} [skip ci]"
-          git pull --rebase origin main
-          git push
+          # Retry in case something else is merged between the pull and the push
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push && exit 0
+            sleep 5
+          done
+          exit 1
+
       - name: Tag the release
         run: |
           git tag "v${{ steps.bump.outputs.new_version }}"
