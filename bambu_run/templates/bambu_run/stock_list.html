@@ -129,7 +129,13 @@
                     <span class="text-body-secondary">Undone</span>
                     {% elif can_edit_stock %}
                     <form method="post" action="{% url 'bambu_run:stock_undo' change.pk %}" data-stock-form>
-                        {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline-secondary">Undo</button>
+                        {% csrf_token %}
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-stock-ask>Undo</button>
+                        <span data-stock-confirm hidden>
+                            <span class="me-2">Undo this change?</span>
+                            <button type="submit" class="btn btn-sm btn-danger">Yes, undo</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-stock-cancel>Cancel</button>
+                        </span>
                     </form>
                     {% endif %}
                 </li>

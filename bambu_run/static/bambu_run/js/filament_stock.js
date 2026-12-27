@@ -64,6 +64,18 @@
         event.preventDefault();
         submit(event.target, event.submitter, byId('stock-error'));
     });
+
+    /* Undo asks first. Cancel sits where Undo was, so a double click can't confirm by accident. */
+    document.addEventListener('click', event => {
+        const button = event.target.closest('[data-stock-ask], [data-stock-cancel]');
+        if (!button) return;
+        const asking = button.matches('[data-stock-ask]');
+        const ask = button.form.querySelector('[data-stock-ask]');
+        const confirm = button.form.querySelector('[data-stock-confirm]');
+        ask.hidden = asking;
+        confirm.hidden = !asking;
+        (asking ? confirm.querySelector('[data-stock-cancel]') : ask).focus();
+    });
     byId('stock-search').addEventListener('input', filterRows);
     byId('stock-type').addEventListener('input', filterRows);
     filterRows();
