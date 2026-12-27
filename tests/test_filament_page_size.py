@@ -44,10 +44,10 @@ def test_dropdown_is_shown_even_on_one_page(user_client):
     assert '<option value="all" selected>' in page
 
 
-def test_dropdown_sits_in_the_filter_bar(user_client):
+def test_dropdown_sits_next_to_reset(user_client):
     page = user_client.get(reverse(URL)).content.decode()
-    filters = page[page.index('name="search"'):page.index(">Filter</button>")]
-    assert 'name="per_page"' in filters
+    after_reset = page[page.index(">Reset</a>"):]
+    assert 'name="per_page"' in after_reset[:after_reset.index("</form>")]
 
 
 def test_rows_stay_on_one_line(user_client):

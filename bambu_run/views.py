@@ -6,8 +6,9 @@ from django.utils import timezone
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
 from django.urls import reverse_lazy
 from django.contrib import messages
-from django.db.models import ProtectedError, Q, QuerySet, Sum
-from typing import Any, Dict, List, Optional
+from django.db.models import Case, F, OrderBy, ProtectedError, Q, QuerySet, Sum, Value, When
+from django.db.models.functions import Lower, NullIf
+from typing import Any, Dict, List, Optional, Tuple
 import json
 import zoneinfo
 
@@ -713,6 +714,21 @@ class FilamentListView(LoginRequiredMixin, ListView):
     context_object_name = 'filaments'
     paginate_by = 20
     PAGE_SIZES = {'20': 20, '50': 50, '100': 100, 'all': None}
+    #: Column header, sort name, and the fields to sort by
+    COLUMNS = [
+        ('SN', 'sn', ['tray_uuid']),
+        ('Color', 'color', [Lower('color')]),
+        ('Brand', 'brand', [Lower('brand')]),
+        ('Type', 'type', [Lower('type')]),
+        ('Sub Type', 'sub_type', [Lower(NullIf('sub_type', Value('')))]),
+        ('Remaining', 'remaining', ['remaining_percent']),
+        ('Location', 'location', [
+            Case(When(is_loaded_in_ams=True, then=F('ams_unit_id'))),
+            Case(When(is_loaded_in_ams=True, then=F('current_tray_id'))),
+        ]),
+        ('Added', 'created_by', ['created_by']),
+        ('Last Used', 'last_used', ['last_used']),
+    ]
     PAGE_SIZE_COOKIE = 'bambu_run_spools_per_page'
     PAGE_SIZE_COOKIE_AGE = 365 * 24 * 60 * 60
 
@@ -733,15 +749,48 @@ class FilamentListView(LoginRequiredMixin, ListView):
     def get_paginate_by(self, queryset: QuerySet) -> Optional[int]:
         return self.PAGE_SIZES.get(self._get_page_size(), self.paginate_by)
 
-    def _get_filter_query(self) -> str:
-        """Return the active filters as "type=PLA&", to put in front of the page number."""
+    def _get_filter_query(self, *without: str) -> str:
+        """Return the active filters as "type=PLA&", to put in front of another parameter."""
         query = self.request.GET.copy()
-        for name in ('page', 'per_page'):
+        for name in ('page', 'per_page', *without):
             query.pop(name, None)
         return f'{query.urlencode()}&' if query else ''
 
+    def _get_sort(self) -> Tuple[str, bool]:
+        """Return the chosen column and whether it is descending. The column is empty for the default order."""
+        chosen = self.request.GET.get('sort', '')
+        is_descending = chosen.startswith('-')
+        name = chosen[1:] if is_descending else chosen
+        return (name, is_descending) if name in [sort for _, sort, _ in self.COLUMNS] else ('', False)
+
+    def _get_columns(self) -> List[Dict[str, Any]]:
+        """Describe the column headers: clicking one sorts by it, clicking it again flips the order."""
+        sorted_by, is_descending = self._get_sort()
+        query = self._get_filter_query('sort')
+        return [
+            {
+                'label': label,
+                'is_sorted': name == sorted_by,
+                'is_descending': is_descending,
+                'query': f"{query}sort={'-' if name == sorted_by and not is_descending else ''}{name}",
+            }
+            for label, name, _ in self.COLUMNS
+        ]
+
+    def get_ordering(self) -> Optional[List[OrderBy]]:
+        """Sort by the chosen column. Spools without a value always come last."""
+        sorted_by, is_descending = self._get_sort()
+        if not sorted_by:
+            return None
+        fields = next(fields for _, name, fields in self.COLUMNS if name == sorted_by)
+        expressions = [F(field) if isinstance(field, str) else field for field in fields]
+        return [OrderBy(field, descending=is_descending, nulls_last=True) for field in expressions] + [F('pk').asc()]
+
     def get_queryset(self):
         queryset = Filament.objects.all()
+        ordering = self.get_ordering()
+        if ordering:
+            queryset = queryset.order_by(*ordering)
 
         filament_type = self.request.GET.get('type')
         if filament_type:
@@ -772,6 +821,8 @@ class FilamentListView(LoginRequiredMixin, ListView):
         context['bambu_run_base_template'] = app_settings.BASE_TEMPLATE
         context['page_sizes'] = list(self.PAGE_SIZES)
         context['page_size'] = self._get_page_size()
+        context['columns'] = self._get_columns()
+        context['sort'] = self.request.GET['sort'] if self._get_sort()[0] else ''
         context['filter_query'] = self._get_filter_query()
         context['total_spools'] = Filament.objects.count()
         context['loaded_spools'] = Filament.objects.filter(is_loaded_in_ams=True).count()

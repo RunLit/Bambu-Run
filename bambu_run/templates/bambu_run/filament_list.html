@@ -61,6 +61,7 @@
     <div class="card mb-4">
         <div class="card-body">
             <form method="get" class="row g-3">
+                {% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
                 <div class="col-md-3">
                     <input type="text" name="search" class="form-control" placeholder="Search..." value="{{ request.GET.search }}">
                 </div>
@@ -87,17 +88,17 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md">
+                <div class="col-md-auto">
+                    <button type="submit" class="btn btn-secondary">Filter</button>
+                    <a href="{% url 'bambu_run:filament_list' %}" class="btn btn-outline-secondary">Reset</a>
+                </div>
+                <div class="col-md-auto ms-md-auto">
                     <!-- Remembered in this browser -->
                     <select name="per_page" class="form-select" aria-label="Spools per page" onchange="this.form.submit()">
                         {% for size in page_sizes %}
                         <option value="{{ size }}"{% if size == page_size %} selected{% endif %}>{% if size == 'all' %}Show all{% else %}{{ size }} per page{% endif %}</option>
                         {% endfor %}
                     </select>
-                </div>
-                <div class="col-md-auto">
-                    <button type="submit" class="btn btn-secondary">Filter</button>
-                    <a href="{% url 'bambu_run:filament_list' %}" class="btn btn-outline-secondary">Reset</a>
                 </div>
             </form>
         </div>
@@ -110,15 +111,11 @@
                 <table class="table table-hover table-sm text-nowrap">
                     <thead>
                         <tr>
-                            <th class="align-middle">SN</th>
-                            <th class="align-middle">Color</th>
-                            <th class="align-middle">Brand</th>
-                            <th class="align-middle">Type</th>
-                            <th class="align-middle">Sub Type</th>
-                            <th class="align-middle">Remaining</th>
-                            <th class="align-middle">Location</th>
-                            <th class="align-middle">Created By</th>
-                            <th class="align-middle">Last Used</th>
+                            {% for column in columns %}
+                            <th class="align-middle"{% if column.is_sorted %} aria-sort="{% if column.is_descending %}descending{% else %}ascending{% endif %}"{% endif %}>
+                                <a href="?{{ column.query }}" class="text-reset text-decoration-none">{{ column.label }}<i class="bi {% if not column.is_sorted %}bi-chevron-expand opacity-50{% elif column.is_descending %}bi-chevron-down{% else %}bi-chevron-up{% endif %} small ms-1"></i></a>
+                            </th>
+                            {% endfor %}
                             <th class="align-middle">Actions</th>
                         </tr>
                     </thead>
