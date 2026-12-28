@@ -47,15 +47,17 @@ class Command(BaseCommand):
 
         try:
             from bambulab import BambuClient
-            from bambulab.auth import BambuAuthenticator
+            from bambu_run.mqtt_client import BambuPrinter
         except ImportError:
             raise CommandError("bambu-lab-cloud-api is not installed")
 
         if bambu_token:
             client = BambuClient(token=bambu_token)
         else:
-            auth = BambuAuthenticator()
-            token = auth.login(bambu_username, bambu_password)
+            try:
+                token = BambuPrinter(username=bambu_username, password=bambu_password)._ensure_token()
+            except Exception as e:
+                raise CommandError(f"Failed to authenticate: {e}")
             client = BambuClient(token=token)
 
         from bambu_run.bambu_cloud import get_tasks, upsert_cloud_task
