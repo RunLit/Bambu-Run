@@ -90,9 +90,17 @@
                     </thead>
                     <tbody id="stock-rows" data-stock-live>
                         {% for product in products %}
+                        {% ifchanged product.material|lower %}
+                        <tr class="stock-material" data-stock-group="{{ product.material|lower }}">
+                            <th scope="rowgroup">{{ product.material }}</th>
+                            <td><span class="stock-stepper"><span data-stock-sum="sealed"></span></span></td>
+                            <td data-stock-sum="opened"></td>
+                            <td data-stock-sum="total"></td>
+                        </tr>
+                        {% endifchanged %}
                         {% include 'bambu_run/_stock_product.html' %}
                         {% empty %}
-                        <tr><td colspan="5" class="text-center text-muted">Nothing here yet.{% if can_edit_stock %} Use Add Stock to enter the sealed boxes you have.{% endif %}</td></tr>
+                        <tr><td colspan="4" class="text-center text-muted">Nothing here yet.{% if can_edit_stock %} Use Add Stock to enter the sealed boxes you have.{% endif %}</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>

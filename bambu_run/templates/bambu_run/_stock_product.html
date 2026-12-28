@@ -1,6 +1,6 @@
 {# One product, with its opened spools in the row below. filament_stock.js draws the count, so it can show unsaved changes. #}
 <tr class="stock-product" data-stock-row="{{ product.key }}" data-name="{{ product.name }}" data-type="{{ product.type }}" data-text="{{ product.name }} {{ product.brand }} {{ product.type }}"
-    data-sort-product="{{ product.color_name|lower }}" data-sort-type="{{ product.material|lower }}" data-sealed="{{ product.sealed }}" data-opened="{{ product.opened }}">
+    data-sort-product="{{ product.color_name|lower }}" data-material="{{ product.material|lower }}" data-sealed="{{ product.sealed }}" data-opened="{{ product.opened }}">
     <td class="align-middle">
         {% if product.spools %}
         <button type="button" class="stock-name" data-stock-toggle aria-expanded="true">
@@ -25,7 +25,6 @@
         </form>
         {% endif %}
     </td>
-    <td class="align-middle"><span class="badge bg-info">{{ product.material }}</span></td>
     <td class="align-middle">
         <span class="stock-stepper">
             {% if can_edit_stock and product.can_be_stocked %}
@@ -42,7 +41,7 @@
 </tr>
 {% if product.spools %}
 <tr class="stock-spools">
-    <td colspan="5">
+    <td colspan="4">
         {% for spool in product.spools %}
         <a href="{% url 'bambu_run:filament_detail' spool.pk %}">
             <span class="stock-level"><span class="{% if spool.remaining_percent < 20 %}bg-danger{% elif spool.remaining_percent < 50 %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ spool.remaining_percent }}%"></span></span>

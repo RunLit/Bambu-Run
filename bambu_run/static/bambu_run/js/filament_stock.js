@@ -6,7 +6,7 @@
     const productRows = () => [...document.querySelectorAll('[data-stock-row]')];
     const collapsed = new Set();   // product keys
     const pending = new Map();     // product key -> boxes more or less, not saved yet
-    const sort = {column: 'type', descending: false};
+    const sort = {column: 'product', descending: false};
     let busy = false;
 
     function showError(box, text) {
@@ -39,6 +39,19 @@
         row.nextElementSibling.hidden = row.hidden || !isOpen;
     }
 
+    /* Add up the products that are shown under a heading, with their unsaved changes. */
+    function drawHeading(heading) {
+        const rows = productRows().filter(row => row.dataset.material === heading.dataset.stockGroup && !row.hidden);
+        const sum = count => rows.reduce((total, row) => total + count(row), 0);
+        const sealed = sum(row => Number(row.dataset.sealed) + (pending.get(row.dataset.stockRow) || 0));
+        const opened = sum(row => Number(row.dataset.opened));
+        const totals = {sealed, opened, total: sealed + opened};
+        heading.querySelectorAll('[data-stock-sum]').forEach(cell => {
+            cell.textContent = totals[cell.dataset.stockSum];
+        });
+        heading.hidden = !rows.length;
+    }
+
     function draw() {
         const words = byId('stock-search').value.toLowerCase().split(/\s+/).filter(Boolean);
         const type = byId('stock-type').value;
@@ -46,6 +59,7 @@
             drawCount(row);
             drawVisible(row, words, type);
         });
+        document.querySelectorAll('[data-stock-group]').forEach(drawHeading);
         const apply = byId('stock-apply-open');
         if (!apply) return;  // read-only page
         apply.disabled = !pending.size;
@@ -53,23 +67,35 @@
         byId('stock-cancel').hidden = !pending.size;
     }
 
-    function sortValue(row) {
-        const data = row.dataset;
+    const compare = (a, b) => typeof a === 'number' ? a - b : a.localeCompare(b);
+
+    /* What to sort some products by, one or a whole material: its name, or its saved counts added up. */
+    function sortValue(rows, name) {
+        const sum = field => rows.reduce((total, row) => total + Number(row.dataset[field]), 0);
         return {
-            product: data.sortProduct, type: data.sortType, sealed: Number(data.sealed), opened: Number(data.opened),
-            total: Number(data.sealed) + Number(data.opened),
+            product: name, sealed: sum('sealed'), opened: sum('opened'), total: sum('sealed') + sum('opened'),
         }[sort.column];
     }
 
-    /* Sort by the saved counts, so rows don't jump away while they are being changed. Equal rows go by name. */
+    /* Sort {name, rows} items by the chosen column. Equal ones go by name. */
+    function sorted(items) {
+        return items.map(item => ({...item, value: sortValue(item.rows, item.name)})).sort((a, b) =>
+            (sort.descending ? -1 : 1) * compare(a.value, b.value) || compare(a.name, b.name));
+    }
+
+    /* Order the materials, then the products inside each. Unsaved changes don't count, so rows never jump away. */
     function sortRows() {
-        const compare = (a, b) => typeof a === 'number' ? a - b : a.localeCompare(b);
-        const rows = productRows().sort((a, b) =>
-            (sort.descending ? -1 : 1) * compare(sortValue(a), sortValue(b))
-            || compare(a.dataset.sortProduct, b.dataset.sortProduct));
-        rows.forEach(row => {
-            const spools = row.querySelector('[data-stock-toggle]') ? [row.nextElementSibling] : [];
-            byId('stock-rows').append(row, ...spools);
+        const products = productRows(), body = byId('stock-rows');
+        const spoolsOf = new Map(products.map(row => [row, row.nextElementSibling]));
+        const materials = [...document.querySelectorAll('[data-stock-group]')].map(heading => {
+            const name = heading.dataset.stockGroup;
+            return {heading, name, rows: products.filter(row => row.dataset.material === name)};
+        });
+        sorted(materials).forEach(material => {
+            body.append(material.heading);
+            sorted(material.rows.map(row => ({name: row.dataset.sortProduct, rows: [row]}))).forEach(({rows: [row]}) => {
+                body.append(row, ...(row.querySelector('[data-stock-toggle]') ? [spoolsOf.get(row)] : []));
+            });
         });
         document.querySelectorAll('[data-stock-sort]').forEach(header => {
             const isSorted = header.dataset.stockSort === sort.column;

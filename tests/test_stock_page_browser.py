@@ -154,16 +154,41 @@ def test_spools_start_expanded(page):
     expect(spools.first).to_be_visible()
 
 
+def headings(page) -> list:
+    return page.locator("[data-stock-group]:visible").evaluate_all(
+        "rows => rows.map(row => [...row.children].map(cell => cell.innerText.trim()))")
+
+
+def test_materials_are_headings_with_their_totals(page):
+    assert headings(page) == [["ABS", "0", "2", "2"], ["PLA Basic", "3", "0", "3"]]
+    step(page, "White", "One more")
+    assert headings(page)[0] == ["ABS", "1", "2", "3"]
+    page.locator("#stock-cancel").click()
+    page.locator("#stock-search").fill("black")
+    assert headings(page) == [["PLA Basic", "3", "0", "3"]]
+
+
 @pytest.mark.parametrize("column,ascending", [
-    ("Product", ["Black", "White"]), ("Type", ["White", "Black"]), ("Sealed", ["White", "Black"]),
-    ("Opened", ["Black", "White"]), ("Total", ["White", "Black"]),
+    # ABS: Red 0 sealed + 1 opened, White 0 + 2. PLA Basic: Black 4 + 0.
+    ("Product", ["Red", "White", "Black"]), ("Sealed", ["Red", "White", "Black"]),
+    ("Opened", ["Black", "Red", "White"]), ("Total", ["Red", "White", "Black"]),
 ])
-def test_sort_by_column(page, column, ascending):
+def test_sorting_orders_the_headings_and_the_colors_inside_them(page, column, ascending):
+    Filament.objects.create(type="ABS", brand="Bambu Lab", color="Red", color_hex="#FF0000", remaining_percent=50)
+    FilamentStock.objects.update(sealed_count=4)
+    page.reload()
     header = page.locator("th", has_text=column)
     if header.get_attribute("aria-sort") != "ascending":
         header.get_by_role("button").click()
     assert names(page) == ascending
     header.get_by_role("button").click()
-    assert names(page) == ascending[::-1]
     assert header.get_attribute("aria-sort") == "descending"
-    assert page.locator("tbody tr").nth(names(page).index("White") + 1).get_attribute("class") == "stock-spools"
+    # Equal counts stay in alphabetical order
+    assert names(page) == (["Black", "Red", "White"] if column == "Sealed" else ascending[::-1])
+
+    order = page.locator("#stock-rows tr").evaluate_all(
+        "rows => rows.map(row => row.dataset.stockGroup || row.dataset.name || 'spools')")
+    white = order.index("White ABS")
+    assert order[white + 1] == "spools"
+    assert order.index("abs") < white
+    assert ("pla basic" in order[order.index("abs"):white]) is False

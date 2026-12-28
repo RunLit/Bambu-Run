@@ -948,7 +948,7 @@ class StockListView(LoginRequiredMixin, TemplateView):
     RECENT_CHANGES = 10
     #: Sort name and header. The page sorts by itself, so unsaved changes survive it.
     COLUMNS = [
-        ('product', 'Product'), ('type', 'Type'), ('sealed', 'Sealed'), ('opened', 'Opened'), ('total', 'Total'),
+        ('product', 'Product'), ('sealed', 'Sealed'), ('opened', 'Opened'), ('total', 'Total'),
     ]
 
     def can_edit_stock(self) -> bool:

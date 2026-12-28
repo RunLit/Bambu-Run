@@ -232,6 +232,16 @@
     font-weight: inherit;
 }
 
+.stock-material > * {
+    padding-block: 0.4rem !important;
+    background: var(--cui-tertiary-bg) !important;
+    font-weight: 600;
+}
+
+.stock-material .stock-stepper {
+    padding-left: 32px; /* in line with the counts between - and + */
+}
+
 /* A product and its spools read as one row */
 .stock-product:has(+ .stock-spools:not([hidden])) > td {
     border-bottom-width: 0;
@@ -412,10 +422,13 @@ tr[id^="spool-"] {
         width: 1.75rem;
     }
 
-    .stock-product > :nth-child(2),
-    .stock-product > :nth-child(5),
-    .stock-table th:nth-child(2),
-    .stock-table th:nth-child(5),
+    .stock-material .stock-stepper {
+        padding-left: 28px;
+    }
+
+    .stock-product > :nth-child(4),
+    .stock-material > :nth-child(4),
+    .stock-table th:nth-child(4),
     .stock-serial {
         display: none;
     }
