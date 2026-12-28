@@ -1,49 +1,87 @@
-/* Stock page: search, the Add Stock window, and saving without a full page reload. */
+/* Stock page: search, sort, unsaved changes to the counts, the Add Stock window, and saving without a full reload. */
 (function () {
     'use strict';
 
     const byId = id => document.getElementById(id);
-    const openProducts = new Set();
+    const productRows = () => [...document.querySelectorAll('[data-stock-row]')];
+    const collapsed = new Set();   // product keys
+    const pending = new Map();     // product key -> boxes more or less, not saved yet
+    const sort = {column: 'type', descending: false};
     let busy = false;
 
     function showError(box, text) {
         box.textContent = text;
         box.hidden = !text;
+        if (text) box.scrollIntoView({block: 'center'});
     }
 
-    function filterRows() {
+    /* Draw one row with its unsaved change. The saved count may have dropped meanwhile, but never goes below zero. */
+    function drawCount(row) {
+        const key = row.dataset.stockRow, saved = Number(row.dataset.sealed);
+        const change = Math.max(pending.get(key) || 0, -saved);
+        if (change) pending.set(key, change); else pending.delete(key);
+
+        const count = row.querySelector('[data-stock-sealed]'), less = row.querySelector('[data-stock-step="-1"]');
+        count.textContent = saved + change;
+        count.classList.toggle('stock-changed', change !== 0);
+        count.classList.toggle('stock-zero', saved + change === 0 && !change);
+        row.querySelector('[data-stock-total]').textContent = saved + change + Number(row.dataset.opened);
+        if (less) less.disabled = saved + change === 0;
+    }
+
+    function drawVisible(row, words, type) {
+        const text = row.dataset.text.toLowerCase();
+        row.hidden = (type && row.dataset.type !== type) || !words.every(word => text.includes(word));
+        const toggle = row.querySelector('[data-stock-toggle]');
+        if (!toggle) return;
+        const isOpen = !collapsed.has(row.dataset.stockRow);
+        toggle.setAttribute('aria-expanded', isOpen);
+        row.nextElementSibling.hidden = row.hidden || !isOpen;
+    }
+
+    function draw() {
         const words = byId('stock-search').value.toLowerCase().split(/\s+/).filter(Boolean);
         const type = byId('stock-type').value;
-        document.querySelectorAll('[data-stock-row]').forEach(row => {
-            const text = row.dataset.text.toLowerCase();
-            row.hidden = (type && row.dataset.type !== type) || !words.every(word => text.includes(word));
-            const toggle = row.querySelector('[data-stock-toggle]');
-            if (!toggle) return;
-            const isOpen = openProducts.has(row.dataset.stockRow);
-            toggle.setAttribute('aria-expanded', isOpen);
-            row.nextElementSibling.hidden = row.hidden || !isOpen;
+        productRows().forEach(row => {
+            drawCount(row);
+            drawVisible(row, words, type);
         });
-        document.querySelectorAll('[data-stock-group]').forEach(group => {
-            group.hidden = !group.querySelector('[data-stock-row]:not([hidden])');
+        const apply = byId('stock-apply-open');
+        if (!apply) return;  // read-only page
+        apply.disabled = !pending.size;
+        apply.textContent = pending.size ? `Apply (${pending.size})` : 'Apply';
+        byId('stock-cancel').hidden = !pending.size;
+    }
+
+    function sortValue(row) {
+        const data = row.dataset;
+        return {
+            product: data.sortProduct, type: data.sortType, sealed: Number(data.sealed), opened: Number(data.opened),
+            total: Number(data.sealed) + Number(data.opened),
+        }[sort.column];
+    }
+
+    /* Sort by the saved counts, so rows don't jump away while they are being changed. Equal rows go by name. */
+    function sortRows() {
+        const compare = (a, b) => typeof a === 'number' ? a - b : a.localeCompare(b);
+        const rows = productRows().sort((a, b) =>
+            (sort.descending ? -1 : 1) * compare(sortValue(a), sortValue(b))
+            || compare(a.dataset.sortProduct, b.dataset.sortProduct));
+        rows.forEach(row => {
+            const spools = row.querySelector('[data-stock-toggle]') ? [row.nextElementSibling] : [];
+            byId('stock-rows').append(row, ...spools);
+        });
+        document.querySelectorAll('[data-stock-sort]').forEach(header => {
+            const isSorted = header.dataset.stockSort === sort.column;
+            const icon = !isSorted ? 'bi-chevron-expand opacity-50' : sort.descending ? 'bi-chevron-down' : 'bi-chevron-up';
+            header.querySelector('i').className = `bi ${icon} small ms-1`;
+            if (isSorted) header.setAttribute('aria-sort', sort.descending ? 'descending' : 'ascending');
+            else header.removeAttribute('aria-sort');
         });
     }
 
-    /* Post a form, then swap in the updated parts of the page. Returns an error text, or '' when it worked. */
-    async function send(form, submitter) {
-        const data = new FormData(form);
-        if (submitter && submitter.name) data.set(submitter.name, submitter.value);
-        const response = await fetch(form.action, {method: 'POST', body: data});
-        if (response.status === 400 && (response.headers.get('Content-Type') || '').includes('json')) {
-            const errors = (await response.json()).errors;
-            return Object.values(errors).flat().join(' ');
-        }
-        if (!response.ok) return 'That could not be saved. Reload the page and try again.';
-
-        const page = new DOMParser().parseFromString(await response.text(), 'text/html');
-        if (!page.querySelector('[data-stock-live]')) {
-            window.location.href = response.url;  // logged out, or not allowed
-            return '';
-        }
+    /* Put the updated parts of the page in place. Unsaved changes stay. */
+    function swapIn(page) {
         const showsChanges = Boolean(byId('stock-changes')?.open);
         document.querySelectorAll('[data-stock-live]').forEach(part => part.replaceWith(page.getElementById(part.id)));
         if (byId('stock-changes')) byId('stock-changes').open = showsChanges;
@@ -51,15 +89,38 @@
         type.replaceChildren(...page.getElementById('stock-type').children);
         type.value = chosen;
         if (type.selectedIndex < 0) type.value = '';
-        filterRows();
+        const keys = new Set(productRows().map(row => row.dataset.stockRow));
+        [...pending.keys()].filter(key => !keys.has(key)).forEach(key => pending.delete(key));
+        sortRows();
+        draw();
+    }
+
+    const parse = async response => new DOMParser().parseFromString(await response.text(), 'text/html');
+
+    /* Post a form, then swap in the updated parts of the page. Returns an error text, or '' when it worked. */
+    async function send(form) {
+        const response = await fetch(form.action, {method: 'POST', body: new FormData(form)});
+        if (response.status === 400 && (response.headers.get('Content-Type') || '').includes('json')) {
+            const errors = (await response.json()).errors;
+            return Object.values(errors).flat().join(' ');
+        }
+        if (!response.ok) return 'That could not be saved. Reload the page and try again.';
+
+        const page = await parse(response);
+        if (!page.querySelector('[data-stock-live]')) {
+            window.location.href = response.url;  // logged out, or not allowed
+            return '';
+        }
+        if (form.id === 'stock-apply-form') pending.clear();
+        swapIn(page);
         return '';
     }
 
-    async function submit(form, submitter, errorBox) {
+    async function submit(form, errorBox) {
         if (busy) return false;
         busy = true;
         try {
-            const error = await send(form, submitter);
+            const error = await send(form);
             showError(errorBox, error);
             return !error;
         } catch (error) {
@@ -73,24 +134,79 @@
     document.addEventListener('submit', event => {
         if (!event.target.matches('[data-stock-form]')) return;
         event.preventDefault();
-        submit(event.target, event.submitter, byId('stock-error'));
+        submit(event.target, byId('stock-error'));
     });
 
     document.addEventListener('click', event => {
-        const toggle = event.target.closest('[data-stock-toggle]');
-        if (!toggle) return;
-        const name = toggle.closest('[data-stock-row]').dataset.stockRow;
-        if (!openProducts.delete(name)) openProducts.add(name);
-        filterRows();
+        const step = event.target.closest('[data-stock-step]'), toggle = event.target.closest('[data-stock-toggle]');
+        const header = event.target.closest('[data-stock-sort] button');
+        if (step) {
+            const key = step.closest('[data-stock-row]').dataset.stockRow;
+            pending.set(key, (pending.get(key) || 0) + Number(step.dataset.stockStep));
+            draw();
+        } else if (toggle) {
+            const key = toggle.closest('[data-stock-row]').dataset.stockRow;
+            if (!collapsed.delete(key)) collapsed.add(key);
+            draw();
+        } else if (header) {
+            const column = header.parentElement.dataset.stockSort;
+            sort.descending = column === sort.column && !sort.descending;
+            sort.column = column;
+            sortRows();
+        }
     });
 
-    byId('stock-search').addEventListener('input', filterRows);
-    byId('stock-type').addEventListener('input', filterRows);
-    filterRows();
+    byId('stock-expand').addEventListener('click', () => { collapsed.clear(); draw(); });
+    byId('stock-collapse').addEventListener('click', () => {
+        productRows().forEach(row => collapsed.add(row.dataset.stockRow));
+        draw();
+    });
+    byId('stock-search').addEventListener('input', draw);
+    byId('stock-type').addEventListener('input', draw);
+    const pageHeader = document.querySelector('.header-sticky');
+    if (pageHeader) document.querySelector('.stock-toolbar').style.top = `${pageHeader.offsetHeight}px`;
+    sortRows();
+    draw();
+
+    const applyForm = byId('stock-apply-form');
+    if (!applyForm) return;  // read-only page
+
+    /* The Apply window: say what changes, and put the same changes in the form. */
+    function describe(row) {
+        const key = row.dataset.stockRow, saved = Number(row.dataset.sealed), change = pending.get(key);
+        const item = document.createElement('li'), name = document.createElement('span');
+        const counts = document.createElement('b'), input = document.createElement('input');
+        item.className = 'd-flex justify-content-between gap-3 py-1';
+        name.textContent = row.dataset.name;
+        counts.className = 'text-nowrap';
+        counts.textContent = `${saved} → ${saved + change}`;
+        Object.assign(input, {type: 'hidden', name: key, value: change});
+        item.append(name, counts, input);
+        return item;
+    }
+
+    byId('stock-apply').addEventListener('show.coreui.modal', () => {
+        const changed = productRows().filter(row => pending.has(row.dataset.stockRow));
+        byId('stock-apply-list').replaceChildren(...changed.map(describe));
+    });
+    applyForm.addEventListener('submit', async event => {
+        event.preventDefault();
+        const saved = await submit(applyForm, byId('stock-error'));
+        coreui.Modal.getInstance(byId('stock-apply')).hide();
+        if (saved) return;
+        try {
+            const page = await parse(await fetch(window.location.href));
+            if (page.querySelector('[data-stock-live]')) swapIn(page);  // show the counts as they are now
+        } catch (error) { /* offline: the message is already on the page */ }
+    });
+    byId('stock-cancel').addEventListener('click', () => { pending.clear(); draw(); });
+    window.addEventListener('beforeunload', event => {
+        if (!pending.size) return;
+        event.preventDefault();
+        event.returnValue = true;  // older browsers
+    });
 
     const form = byId('stock-add-form');
-    if (!form) return;  // read-only page
-
     const find = byId('stock-find-text'), list = byId('stock-options'), fields = byId('stock-new');
     let products = [], picked = null, creating = false;
 
@@ -110,13 +226,13 @@
         const count = document.createElement('small');
         count.className = 'ms-auto';
         count.textContent = product.sealed === null ? '' : `${product.sealed} sealed`;
-        const button = optionButton([swatch, product.name, count], () => { picked = product; draw(); });
+        const button = optionButton([swatch, product.name, count], () => { picked = product; drawPicker(); });
         button.classList.toggle('active', picked === product);
         button.setAttribute('aria-pressed', picked === product);
         return button;
     }
 
-    function draw() {
+    function drawPicker() {
         const text = find.value.trim(), words = text.toLowerCase().split(/\s+/).filter(Boolean);
         const scroll = list.scrollTop;
         byId('stock-find').hidden = creating;
@@ -140,7 +256,7 @@
         form.elements.type.value = '';
         form.elements.sub_type.value = '';
         form.elements.color_name.value = name;
-        draw();
+        drawPicker();
         form.elements[name ? 'type' : 'color_name'].focus();
     }
 
@@ -150,12 +266,12 @@
         creating = false;
         form.reset();
         showError(byId('stock-add-error'), '');
-        draw();
+        drawPicker();
     }
 
-    find.addEventListener('input', () => { picked = null; draw(); });
+    find.addEventListener('input', () => { picked = null; drawPicker(); });
     find.addEventListener('keydown', event => { if (event.key === 'Enter') event.preventDefault(); });
-    byId('stock-back').addEventListener('click', () => { creating = false; draw(); find.focus(); });
+    byId('stock-back').addEventListener('click', () => { creating = false; drawPicker(); find.focus(); });
     byId('stock-add').addEventListener('show.coreui.modal', reset);
     byId('stock-add').addEventListener('shown.coreui.modal', () => find.focus());
 
@@ -171,7 +287,7 @@
             form.elements.color_name.value = picked.color_name;
             form.elements.color_hex.value = picked.hex;
         }
-        const saved = await submit(form, null, byId('stock-add-error'));
+        const saved = await submit(form, byId('stock-add-error'));
         fields.disabled = !creating;
         if (saved) coreui.Modal.getInstance(byId('stock-add')).hide();
     });

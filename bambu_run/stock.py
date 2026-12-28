@@ -90,6 +90,18 @@ class Product:
     spools: List[Filament] = field(default_factory=list)
 
     @property
+    def key(self) -> str:
+        """Name this product in a form. It stays the same when the product gets its first box."""
+        *names, is_transparent = _make_id(
+            self.brand, self.type, self.sub_type, self.color_name, self.is_transparent)
+        return "|".join([*names, "clear" if is_transparent else ""])
+
+    @property
+    def can_be_stocked(self) -> bool:
+        """Whether there is enough to put a box on the shelf: a new product needs a color code."""
+        return bool(self.stock or self.color or self.hex)
+
+    @property
     def material(self) -> str:
         return self.sub_type or self.type
 
@@ -115,11 +127,11 @@ class Product:
 
     @property
     def add_fields(self) -> Dict[str, Any]:
-        """What to send to the Add Stock address to put the first box of this product on the shelf."""
+        """What the Add Stock form needs to know about this product, apart from the number of boxes."""
         if self.color:
-            return {"boxes": 1, "filament_color": self.color.pk}
+            return {"filament_color": self.color.pk}
         return {
-            "boxes": 1, "brand": self.brand, "type": self.type, "sub_type": self.sub_type or "",
+            "brand": self.brand, "type": self.type, "sub_type": self.sub_type or "",
             "color_name": self.color_name, "color_hex": self.hex or "",
         }
 

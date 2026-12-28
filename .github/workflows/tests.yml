@@ -30,3 +30,17 @@ jobs:
         run: python -m django makemigrations --check --dry-run bambu_run
         env:
           DJANGO_SETTINGS_MODULE: tests.settings
+
+  browser:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install
+        run: |
+          pip install -e ".[dev]" playwright
+          playwright install --with-deps chromium
+      - name: Test the Stock page in a browser
+        run: python -m pytest tests/test_stock_page_browser.py

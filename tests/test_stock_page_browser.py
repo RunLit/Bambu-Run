@@ -1,0 +1,169 @@
+"""
+The Stock page in a real browser: editing counts, Apply and Cancel, the unsaved changes warning, sorting.
+
+Skipped when Playwright is not installed. To run it::
+
+    pip install playwright && playwright install chromium
+    pytest tests/test_stock_page_browser.py
+"""
+import os
+
+import pytest
+from django.urls import reverse
+
+from bambu_run.models import Filament, FilamentColor, FilamentStock
+
+sync_api = pytest.importorskip("playwright.sync_api")
+expect = sync_api.expect
+
+os.environ["DJANGO_ALLOW_ASYNC_UNSAFE"] = "true"  # Playwright runs an event loop in this thread
+TIMEOUT_MS = 10_000
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_api.sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=os.environ.get("BROWSER_CHANNEL"))
+        yield browser
+        browser.close()
+
+
+@pytest.fixture
+def page(browser, live_server, client, django_user_model):
+    """The Stock page with Black (3 sealed, 0 opened) and White (0 sealed, 2 opened)."""
+    black = FilamentColor.objects.create(
+        color_name="Black", color_code="000000", filament_type="PLA", filament_sub_type="PLA Basic")
+    FilamentStock.objects.create(filament_color=black, sealed_count=3)
+    for _ in range(2):
+        Filament.objects.create(type="ABS", brand="Bambu Lab", color="White", color_hex="#FFFFFF", remaining_percent=50)
+
+    client.force_login(django_user_model.objects.create_user(username="tester", password="pw"))
+    context = browser.new_context()
+    context.add_cookies([{"name": "sessionid", "value": client.cookies["sessionid"].value, "url": live_server.url}])
+    page = context.new_page()
+    page.set_default_timeout(TIMEOUT_MS)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    page.goto(live_server.url + reverse("bambu_run:stock_list"))
+    yield page
+    context.close()
+    assert errors == []
+
+
+def row(page, name):
+    return page.locator("[data-stock-row]", has_text=name)
+
+
+def step(page, name, label, times=1):
+    for _ in range(times):
+        row(page, name).get_by_role("button", name=label).click()
+
+
+def sealed(page, name) -> str:
+    return row(page, name).locator("[data-stock-sealed]").inner_text()
+
+
+def names(page) -> list:
+    return page.locator("[data-stock-row] .stock-name").all_inner_texts()
+
+
+def saved_boxes() -> dict:
+    return dict(FilamentStock.objects.values_list("filament_color__color_name", "sealed_count"))
+
+
+def test_nothing_is_saved_until_the_changes_are_confirmed(page):
+    apply, dialog = page.locator("#stock-apply-open"), page.locator("#stock-apply")
+    expect(apply).to_be_disabled()
+    expect(page.locator("#stock-cancel")).to_be_hidden()
+
+    step(page, "Black", "One less")
+    step(page, "White", "One more", times=2)
+    expect(apply).to_be_enabled()
+    assert saved_boxes() == {"Black": 3}
+
+    apply.click()
+    expect(dialog.locator("li")).to_have_count(2)
+    expect(dialog).to_contain_text("3 → 2")
+    expect(dialog).to_contain_text("0 → 2")
+    dialog.get_by_role("button", name="Go back").click()
+    expect(dialog).to_be_hidden()
+    assert (sealed(page, "Black"), saved_boxes()) == ("2", {"Black": 3})
+
+    apply.click()
+    dialog.get_by_role("button", name="Apply").click()
+    expect(dialog).to_be_hidden()
+    expect(apply).to_be_disabled()
+    assert (sealed(page, "Black"), sealed(page, "White")) == ("2", "2")
+    assert saved_boxes() == {"Black": 2, "White": 2}
+
+
+def test_cancel_takes_back_every_change(page):
+    step(page, "Black", "One less", times=3)
+    expect(row(page, "Black").get_by_role("button", name="One less")).to_be_disabled()
+    step(page, "White", "One more")
+    page.locator("#stock-cancel").click()
+    assert (sealed(page, "Black"), sealed(page, "White")) == ("3", "0")
+    expect(page.locator("#stock-apply-open")).to_be_disabled()
+
+
+def test_going_back_to_the_saved_count_is_not_a_change(page):
+    step(page, "Black", "One more")
+    step(page, "Black", "One less")
+    expect(page.locator("#stock-apply-open")).to_be_disabled()
+
+
+def test_refused_changes_show_why_and_the_new_count(page):
+    step(page, "Black", "One less", times=3)
+    FilamentStock.objects.update(sealed_count=1)  # the AMS took two off in the meantime
+    page.locator("#stock-apply-open").click()
+    page.locator("#stock-apply").get_by_role("button", name="Apply").click()
+    expect(page.locator("#stock-error")).to_contain_text("Black PLA Basic")
+    assert saved_boxes() == {"Black": 1}
+    expect(row(page, "Black").locator("[data-stock-sealed]")).to_have_text("0")
+
+
+def test_leaving_warns_only_when_there_are_unsaved_changes(page):
+    dialogs = []
+
+    def stay(dialog):
+        dialogs.append(dialog.type)
+        dialog.dismiss()
+
+    page.on("dialog", stay)
+    step(page, "Black", "One less")
+    page.get_by_role("link", name="Spools").click()
+    page.wait_for_timeout(500)
+    assert dialogs == ["beforeunload"]
+    assert page.url.endswith(reverse("bambu_run:stock_list"))
+
+    page.locator("#stock-cancel").click()
+    page.get_by_role("link", name="Spools").click()
+    page.wait_for_url("**" + reverse("bambu_run:filament_list"))
+    assert dialogs == ["beforeunload"]
+
+
+def test_spools_start_expanded(page):
+    spools = page.locator(".stock-spools a")
+    expect(spools.first).to_be_visible()
+    page.get_by_role("button", name="Collapse all").click()
+    expect(spools.first).to_be_hidden()
+    row(page, "White").locator("[data-stock-toggle]").click()
+    expect(spools.first).to_be_visible()
+    page.get_by_role("button", name="Collapse all").click()
+    page.get_by_role("button", name="Expand all").click()
+    expect(spools.first).to_be_visible()
+
+
+@pytest.mark.parametrize("column,ascending", [
+    ("Product", ["Black", "White"]), ("Type", ["White", "Black"]), ("Sealed", ["White", "Black"]),
+    ("Opened", ["Black", "White"]), ("Total", ["White", "Black"]),
+])
+def test_sort_by_column(page, column, ascending):
+    header = page.locator("th", has_text=column)
+    if header.get_attribute("aria-sort") != "ascending":
+        header.get_by_role("button").click()
+    assert names(page) == ascending
+    header.get_by_role("button").click()
+    assert names(page) == ascending[::-1]
+    assert header.get_attribute("aria-sort") == "descending"
+    assert page.locator("tbody tr").nth(names(page).index("White") + 1).get_attribute("class") == "stock-spools"

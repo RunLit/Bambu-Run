@@ -200,7 +200,7 @@ git pull && docker compose up -d --build        # update
 
 ## Tracking Unopened Spools
 
-**Filament Inventory → Stock** lists every product you own, with its sealed boxes and opened spools. Click a product to see its spools, and use **−** and **+** to change the sealed boxes.
+**Filament Inventory → Stock** lists every product you own, with its sealed boxes and opened spools. Click a product to see its spools, and use **−** and **+** to change the sealed boxes. Nothing is saved until you press **Apply** and confirm the list of changes.
 
 Use **Add Stock** to enter several boxes at once, or a product you have never opened. If a product isn't in the list, you can create it in the same window.
 

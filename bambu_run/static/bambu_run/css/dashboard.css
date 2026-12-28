@@ -140,6 +140,61 @@
     border-left: 3px solid var(--ams-group-border-color);
 }
 
+/* Small cards above the Spools and Stock tables */
+.summary-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.summary-cards .card {
+    min-width: 170px;
+}
+
+.summary-cards .card-body {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 0.4rem 1.1rem;
+}
+
+.summary-cards .stat-value {
+    font-size: 1.4rem;
+    line-height: 1.3;
+}
+
+.summary-cards .stat-label {
+    font-size: 0.75rem;
+}
+
+@media (max-width: 575.98px) {
+    .summary-cards {
+        flex-wrap: nowrap;
+        gap: 0.5rem;
+    }
+
+    .summary-cards .card {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .summary-cards .card-body {
+        flex-direction: column;
+        align-items: center;
+        gap: 0;
+        padding: 0.4rem 0.25rem;
+        text-align: center;
+    }
+
+    .summary-cards .stat-label {
+        font-size: 0.65rem;
+        letter-spacing: 0;
+    }
+}
+
 /* Stock page */
 .stock-swatch {
     display: inline-block;
@@ -159,72 +214,27 @@
     background: repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 0 0/10px 10px;
 }
 
-.stock-totals {
-    margin-bottom: 1rem;
-    color: var(--cui-secondary-color);
+.stock-toolbar {
+    position: sticky;
+    top: 0; /* filament_stock.js puts it right below the page header */
+    z-index: 5;
 }
 
-.stock-totals b {
-    margin-left: 1rem;
-    color: var(--cui-body-color);
-    font-size: 1.25rem;
-    font-weight: 600;
+.stock-table th:first-child {
+    width: 40%;
 }
 
-.stock-totals b:first-child {
-    margin-left: 0;
+.stock-table th button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: inherit;
 }
 
-.stock-filters {
-    display: flex;
-    gap: 0.75rem;
-    max-width: 760px;
-    margin-bottom: 1rem;
-}
-
-.stock-filters .form-select {
-    width: auto;
-}
-
-.stock-table {
-    width: 100%;
-    max-width: 760px;
-    margin-bottom: 2rem;
-    font-variant-numeric: tabular-nums;
-}
-
-.stock-table td,
-.stock-table th {
-    padding: 0.3rem 0.5rem;
-    vertical-align: middle;
-}
-
-.stock-table tr > :first-child {
-    padding-left: 0;
-}
-
-.stock-table tr > :not(:first-child) {
-    width: 6.5rem;
-    text-align: center;
-}
-
-.stock-table thead th,
-.stock-material th {
-    color: var(--cui-secondary-color);
-    font-size: 0.8rem;
-    font-weight: 500;
-}
-
-.stock-material th {
-    padding-top: 1.25rem;
-}
-
-.stock-product td {
-    border-top: 1px solid var(--cui-border-color-translucent);
-}
-
-.stock-product:hover td {
-    background: var(--cui-tertiary-bg);
+/* A product and its spools read as one row */
+.stock-product:has(+ .stock-spools:not([hidden])) > td {
+    border-bottom-width: 0;
 }
 
 .stock-name {
@@ -253,10 +263,6 @@
     transform: rotate(90deg);
 }
 
-.stock-total {
-    font-weight: 600;
-}
-
 .stock-zero {
     opacity: 0.35;
 }
@@ -267,7 +273,15 @@
 }
 
 .stock-stepper span {
-    min-width: 2ch;
+    width: 2.25rem;
+    border-radius: 4px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.stock-stepper .stock-changed {
+    background: var(--cui-primary);
+    color: #fff;
 }
 
 .stock-stepper button {
@@ -291,8 +305,7 @@
 }
 
 .stock-table .stock-spools td {
-    padding: 0 0 0.6rem 30px;
-    text-align: left;
+    padding: 0 0 0.5rem 34px;
 }
 
 .stock-spools a {
@@ -332,39 +345,6 @@
     opacity: 0.6;
 }
 
-@media (max-width: 575.98px) {
-    .stock-table td,
-    .stock-table th {
-        padding-inline: 0.15rem;
-    }
-
-    .stock-table tr > :not(:first-child) {
-        width: 3.25rem;
-    }
-
-    .stock-table tr > :nth-child(2) {
-        width: 5.75rem;
-    }
-
-    .stock-filters .form-control {
-        min-width: 0;
-    }
-
-    .stock-serial {
-        display: none;
-    }
-}
-
-.stock-changes {
-    max-width: 760px;
-    margin-bottom: 2rem;
-}
-
-.stock-changes summary {
-    margin-bottom: 0.5rem;
-    color: var(--cui-secondary-color);
-}
-
 .stock-options {
     max-height: 232px;
     overflow: auto;
@@ -392,4 +372,51 @@ tr[id^="spool-"] {
 /* While Undo asks for confirmation, make room by hiding View and Edit */
 .spool-actions:has([data-ask-confirm]:not([hidden])) > a {
     display: none;
+}
+
+@media (max-width: 767.98px) {
+    .stock-toolbar {
+        position: static;
+    }
+
+    /* Keep the count and its buttons on the screen */
+    .stock-table {
+        white-space: normal !important;
+    }
+
+    .stock-table th:first-child {
+        width: auto;
+    }
+
+    .stock-table i.bi-chevron-expand {
+        display: none;
+    }
+
+    .stock-table > :not(caption) > * > * {
+        padding-inline: 0.15rem;
+    }
+
+    .stock-level {
+        width: 40px;
+    }
+
+    .stock-name {
+        gap: 0.35rem;
+    }
+
+    .stock-stepper button {
+        width: 28px;
+    }
+
+    .stock-stepper span {
+        width: 1.75rem;
+    }
+
+    .stock-product > :nth-child(2),
+    .stock-product > :nth-child(5),
+    .stock-table th:nth-child(2),
+    .stock-table th:nth-child(5),
+    .stock-serial {
+        display: none;
+    }
 }

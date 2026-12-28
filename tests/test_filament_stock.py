@@ -195,26 +195,11 @@ def test_spool_that_is_not_in_the_catalogue_is_listed_too(user_client):
     assert products(user_client)["Moss"].opened == 2
 
 
-def test_first_box_can_be_added_straight_from_the_row(user_client):
-    """The hidden fields in the row must be enough for the Add Stock address."""
-    color = FilamentColor.objects.create(color_name="White", color_code="FFFFFF", filament_type="ABS",
-                                         filament_sub_type="ABS", brand="Bambu Lab")
-    make_spool()
-    make_spool(brand="eSUN", color="Moss", color_hex="#445522")
-    listed = products(user_client)
-    assert listed["White"].add_fields == {"boxes": 1, "filament_color": color.pk}
-    for product in listed.values():
-        assert user_client.post(reverse("bambu_run:stock_add"), product.add_fields).status_code == 302
-    assert [(p.sealed, p.opened, p.total) for p in products(user_client).values()] == [(1, 1, 2), (1, 1, 2)]
-
-
-def test_products_are_grouped_by_material(user_client):
+def test_products_are_listed_by_material(user_client):
     make_stock(name="Black")
     make_stock(name="Ash", sub_type="PLA Matte", code="111111")
     make_stock(name="Amber", code="222222")
-    groups = user_client.get(reverse("bambu_run:stock_list")).context["groups"]
-    assert [(material, [p.color_name for p in items]) for material, items in groups] == [
-        ("PLA Basic", ["Amber", "Black"]), ("PLA Matte", ["Ash"])]
+    assert list(products(user_client)) == ["Amber", "Black", "Ash"]
 
 
 def test_filament_page_links_to_stock(user_client):
@@ -285,20 +270,50 @@ def test_bad_input_is_rejected(user_client, bad):
     assert not FilamentStock.objects.exists()
 
 
-def test_plus_and_minus(user_client):
-    black = make_stock(sealed=1)
-    url = reverse("bambu_run:stock_adjust", args=[black.pk])
-    user_client.post(url, {"change": 1})
-    assert sealed(black) == 2
-    for _ in range(4):
-        user_client.post(url, {"change": -1})
-    assert sealed(black) == 0
+def apply(client, **changes):
+    """Send the changes the way the Apply window does: product key -> boxes more or less."""
+    listed = products(client)
+    return client.post(reverse("bambu_run:stock_apply"), {listed[name].key: n for name, n in changes.items()})
 
 
-def test_adjust_ignores_anything_but_one(user_client):
+def test_apply_saves_every_change_at_once(user_client):
+    black, red = make_stock(sealed=1), make_stock(name="Red", code="FF0000", sealed=5)
+    make_spool()
+    make_spool(brand="eSUN", color="Moss", color_hex="#445522")
+    assert apply(user_client, Black=2, Red=-5, White=1, Moss=3).status_code == 302
+    assert (sealed(black), sealed(red)) == (3, 0)
+    listed = products(user_client)
+    assert [(listed[name].sealed, listed[name].opened) for name in ("White", "Moss")] == [(1, 1), (3, 1)]
+
+
+def test_apply_changes_nothing_when_one_change_is_impossible(user_client):
+    """The AMS may have taken a box off after the page was opened."""
+    black, red = make_stock(sealed=1), make_stock(name="Red", code="FF0000", sealed=1)
+    response = apply(user_client, Black=1, Red=-2)
+    assert response.status_code == 400
+    assert "Red PLA Basic" in str(response.json()["errors"])
+    assert (sealed(black), sealed(red)) == (1, 1)
+    assert not StockChange.objects.exists()
+
+
+@pytest.mark.parametrize("bad", ["", "x", "0", "1.5", "1000", "-1000"])
+def test_apply_rejects_bad_numbers(user_client, bad):
     black = make_stock()
-    assert user_client.post(reverse("bambu_run:stock_adjust", args=[black.pk]), {"change": 50}).status_code == 400
+    assert apply(user_client, Black=bad).status_code == 400
     assert sealed(black) == 3
+
+
+def test_apply_rejects_unknown_products_and_empty_requests(user_client):
+    url = reverse("bambu_run:stock_apply")
+    assert user_client.post(url, {"no|such|product|": 1}).status_code == 400
+    assert user_client.post(url).status_code == 400
+
+
+def test_product_key_stays_the_same_after_the_first_box(user_client):
+    make_spool(brand="eSUN", color="Moss", color_hex="#445522")
+    before = products(user_client)["Moss"].key
+    apply(user_client, Moss=1)
+    assert products(user_client)["Moss"].key == before
 
 
 def test_i_opened_one_and_undo(user_client):
@@ -338,9 +353,9 @@ def test_opening_with_nothing_sealed_does_nothing(user_client):
     assert not Filament.objects.exists()
 
 
-@pytest.mark.parametrize("name", ["stock_adjust", "stock_open", "stock_undo", "stock_answer"])
+@pytest.mark.parametrize("name", ["stock_apply", "stock_open", "stock_undo", "stock_answer"])
 def test_changes_need_post_and_login(client, user_client, name):
-    url = reverse(f"bambu_run:{name}", args=[1])
+    url = reverse(f"bambu_run:{name}", args=[] if name == "stock_apply" else [1])
     assert user_client.get(url).status_code == 405
     user_client.logout()
     assert client.post(url).status_code == 302

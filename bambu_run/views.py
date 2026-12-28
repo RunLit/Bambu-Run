@@ -1,5 +1,4 @@
 from datetime import timedelta, datetime
-from itertools import groupby
 from django.views.generic import TemplateView, View, ListView, CreateView, UpdateView, DetailView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404, redirect
@@ -8,6 +7,7 @@ from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadReque
 from django.urls import reverse, reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib import messages
+from django.core.exceptions import ValidationError
 from django.db.models import Case, F, OrderBy, ProtectedError, Q, QuerySet, Sum, Value, When
 from django.db.models.functions import Lower, NullIf
 from typing import Any, Dict, List, Optional, Tuple
@@ -17,7 +17,7 @@ import zoneinfo
 from . import stock
 from .conf import app_settings
 from .models import Printer, PrinterMetrics, Filament, FilamentColor, FilamentType, FilamentSnapshot, PrintJob, FilamentUsage, Hotend, FilamentStock, StockChange
-from .forms import FilamentForm, FilamentColorForm, FilamentTypeForm, StockAddForm
+from .forms import FilamentForm, FilamentColorForm, FilamentTypeForm, StockAddForm, apply_stock_changes
 
 # Every field the chart serializers read must be listed here. A field that is
 # accessed but missing triggers a deferred-field load — one extra SELECT per row,
@@ -946,6 +946,10 @@ class StockListView(LoginRequiredMixin, TemplateView):
 
     template_name = 'bambu_run/stock_list.html'
     RECENT_CHANGES = 10
+    #: Sort name and header. The page sorts by itself, so unsaved changes survive it.
+    COLUMNS = [
+        ('product', 'Product'), ('type', 'Type'), ('sealed', 'Sealed'), ('opened', 'Opened'), ('total', 'Total'),
+    ]
 
     def can_edit_stock(self) -> bool:
         """Whether to show the controls. Override it in projects that have read-only users."""
@@ -960,7 +964,7 @@ class StockListView(LoginRequiredMixin, TemplateView):
             'can_edit_stock': can_edit,
             'default_brand': app_settings.AUTO_CREATE_BRAND,
             'products': products,
-            'groups': [(name, list(group)) for name, group in groupby(products, key=lambda item: item.material)],
+            'columns': self.COLUMNS,
             'total_sealed': sum(product.sealed for product in products),
             'total_opened': sum(product.opened for product in products),
             'filament_types': sorted({product.type for product in products}),
@@ -1005,16 +1009,17 @@ class StockAddView(LoginRequiredMixin, View):
         return redirect('bambu_run:stock_list')
 
 
-class StockAdjustView(LoginRequiredMixin, View):
-    http_method_names = ['post']
-    ALLOWED_CHANGES = {'1': 1, '-1': -1}
+class StockApplyView(LoginRequiredMixin, View):
+    """Save the changed counts of the Stock page together. Every field is a product key with its change."""
 
-    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
-        change = self.ALLOWED_CHANGES.get(request.POST.get('change', ''))
-        if change is None:
-            return HttpResponseBadRequest('change must be 1 or -1')
-        get_object_or_404(FilamentStock, pk=pk)
-        stock.change_sealed(pk, change, StockChange.Reason.MANUAL)
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest) -> HttpResponse:
+        changes = {name: value for name, value in request.POST.items() if name != 'csrfmiddlewaretoken'}
+        try:
+            apply_stock_changes(changes)
+        except ValidationError as error:
+            return JsonResponse({'errors': {'changes': error.messages}}, status=400)
         return redirect('bambu_run:stock_list')
 
 

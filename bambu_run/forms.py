@@ -1,10 +1,11 @@
+import re
 from typing import Any, Dict, Set
 
 from django import forms
 from django.db import transaction
 
-from .models import Filament, FilamentColor, FilamentType
-from .stock import add_boxes, color_key, product_key
+from .models import Filament, FilamentColor, FilamentType, StockChange
+from .stock import Product, add_boxes, change_sealed, color_key, list_products, product_key
 
 
 class FilamentTypeForm(forms.ModelForm):
@@ -304,3 +305,34 @@ class StockAddForm(forms.Form):
                 filament_type_fk=filament_type, filament_type=data['type'], filament_sub_type=sub_type,
                 brand=data['brand'])
         add_boxes(color, data['boxes'])
+
+
+@transaction.atomic
+def apply_stock_changes(changes: Dict[str, str]) -> None:
+    """
+    Change the sealed boxes of several products. Either every change is saved, or none.
+
+    :param changes: product key -> boxes more or less, e.g. ``{"bambu lab|abs|white|": "-1"}``
+    :raises forms.ValidationError: when a change is not possible, in words for the user
+    """
+    if not changes:
+        raise forms.ValidationError('There is nothing to change.')
+    products = {product.key: product for product in list_products()}
+    for key, change in changes.items():
+        if not re.fullmatch(r'-?[1-9]\d{0,2}', change):
+            raise forms.ValidationError(f'"{change}" is not a number of boxes. Nothing was changed.')
+        if key not in products:
+            raise forms.ValidationError('One of these products is no longer in the list. Nothing was changed.')
+        _apply_stock_change(products[key], int(change))
+
+
+def _apply_stock_change(product: Product, change: int) -> None:
+    if product.sealed + change < 0:
+        raise forms.ValidationError(f'{product.name} has only {product.sealed} sealed now. Nothing was changed.')
+    if product.stock:
+        change_sealed(product.stock.pk, change, StockChange.Reason.MANUAL)
+        return
+    form = StockAddForm({**product.add_fields, 'boxes': change})
+    if not form.is_valid():
+        raise forms.ValidationError([error for errors in form.errors.values() for error in errors])
+    form.save()

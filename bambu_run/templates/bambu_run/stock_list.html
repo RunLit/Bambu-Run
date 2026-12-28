@@ -7,10 +7,10 @@
 
 {% block content %}
 <div class="container-fluid">
-    <div class="row mb-3 g-3">
+    <div class="row mb-4">
         <div class="col">
             <h1>Filament Inventory</h1>
-            <p class="text-body-secondary mb-0">What you own, per product. {{ default_brand }} boxes come off by themselves when the AMS sees a new spool.</p>
+            <p class="text-body-secondary">What you own, per product. {{ default_brand }} boxes come off by themselves when the AMS sees a new spool.</p>
         </div>
         {% if can_edit_stock %}
         <div class="col-auto">
@@ -43,35 +43,67 @@
         </div>
         {% endfor %}
         {% endif %}
-        <p class="stock-totals"><b>{{ products|length }}</b> product{{ products|length|pluralize }} <b>{{ total_sealed }}</b> sealed <b>{{ total_opened }}</b> opened</p>
+        <div class="summary-cards">
+            {% include 'bambu_run/_summary_card.html' with color='info' label='Products' value=products|length %}
+            {% include 'bambu_run/_summary_card.html' with color='success' label='Sealed' value=total_sealed %}
+            {% include 'bambu_run/_summary_card.html' with color='warning' label='Opened' value=total_opened %}
+        </div>
     </div>
 
-    <div class="stock-filters">
-        <input type="search" id="stock-search" class="form-control" placeholder="Search..." aria-label="Search stock">
-        <select id="stock-type" class="form-select" aria-label="Type">
-            <option value="">All Types</option>
-            {% for type in filament_types %}<option>{{ type }}</option>{% endfor %}
-        </select>
+    <!-- Filters, and saving -->
+    <div class="card mb-4 stock-toolbar">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <input type="search" id="stock-search" class="form-control" placeholder="Search..." aria-label="Search stock">
+                </div>
+                <div class="col-md-2">
+                    <select id="stock-type" class="form-select" aria-label="Type">
+                        <option value="">All Types</option>
+                        {% for type in filament_types %}<option>{{ type }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-auto">
+                    <button type="button" class="btn btn-outline-secondary" id="stock-expand">Expand all</button>
+                    <button type="button" class="btn btn-outline-secondary" id="stock-collapse">Collapse all</button>
+                </div>
+                {% if can_edit_stock %}
+                <div class="col-md-auto ms-md-auto">
+                    <button type="button" class="btn btn-outline-secondary" id="stock-cancel" hidden>Cancel</button>
+                    <button type="button" class="btn btn-primary" id="stock-apply-open" data-coreui-toggle="modal" data-coreui-target="#stock-apply" disabled>Apply</button>
+                </div>
+                {% endif %}
+            </div>
+        </div>
     </div>
 
-    <div id="stock-tables" data-stock-live>
-        <table class="stock-table">
-            <thead><tr><th>Product</th><th>Sealed</th><th>Opened</th><th>Total</th></tr></thead>
-            {% for material, items in groups %}
-            <tbody data-stock-group>
-                <tr class="stock-material"><th colspan="4" scope="rowgroup">{{ material }}</th></tr>
-                {% for product in items %}
-                {% include 'bambu_run/_stock_product.html' %}
-                {% endfor %}
-            </tbody>
-            {% empty %}
-            <tbody><tr><td colspan="4" class="text-center text-body-secondary py-4">Nothing here yet.{% if can_edit_stock %} Use Add Stock to enter the sealed boxes you have.{% endif %}</td></tr></tbody>
-            {% endfor %}
-        </table>
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover table-sm text-nowrap stock-table">
+                    <thead>
+                        <tr>
+                            {% for name, label in columns %}
+                            <th class="align-middle" data-stock-sort="{{ name }}"><button type="button">{{ label }}<i class="bi bi-chevron-expand opacity-50 small ms-1"></i></button></th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody id="stock-rows" data-stock-live>
+                        {% for product in products %}
+                        {% include 'bambu_run/_stock_product.html' %}
+                        {% empty %}
+                        <tr><td colspan="5" class="text-center text-muted">Nothing here yet.{% if can_edit_stock %} Use Add Stock to enter the sealed boxes you have.{% endif %}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 
+    <div id="stock-extra" data-stock-live>
         {% if changes %}
-        <details class="stock-changes" id="stock-changes">
-            <summary>Recent changes</summary>
+        <details class="card mb-4" id="stock-changes">
+            <summary class="card-body">Recent changes</summary>
             <ul class="list-group list-group-flush">
                 {% for change in changes %}
                 <li class="list-group-item d-flex flex-wrap align-items-center gap-3">
@@ -102,6 +134,22 @@
 </div>
 
 {% if can_edit_stock %}
+<div class="modal fade" id="stock-apply" tabindex="-1" aria-labelledby="stock-apply-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="{% url 'bambu_run:stock_apply' %}" id="stock-apply-form">
+            {% csrf_token %}
+            <div class="modal-body">
+                <h5 class="modal-title mb-3" id="stock-apply-title">Apply these changes?</h5>
+                <ul class="list-unstyled mb-0" id="stock-apply-list"></ul>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-outline-secondary" data-coreui-dismiss="modal">Go back</button>
+                <button type="submit" class="btn btn-primary">Apply</button>
+            </div>
+        </form>
+    </div>
+</div>
+
 <div class="modal fade" id="stock-add" tabindex="-1" aria-labelledby="stock-add-title" aria-hidden="true">
     <div class="modal-dialog">
         <form class="modal-content" method="post" action="{% url 'bambu_run:stock_add' %}" id="stock-add-form" data-default-brand="{{ default_brand }}">
