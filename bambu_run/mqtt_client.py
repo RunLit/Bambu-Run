@@ -42,6 +42,15 @@ except ImportError as e:
 logger = logging.getLogger(__name__)
 
 
+class BambuLoginRequired(RuntimeError):
+    """A person has to log in to Bambu Lab, but this process has no terminal to ask them on."""
+
+
+def has_terminal() -> bool:
+    """Whether a person can type an answer (False under systemd, Docker or cron)."""
+    return sys.stdin is not None and sys.stdin.isatty()
+
+
 @contextmanager
 def suppress_stdout():
     """Context manager to suppress stdout (for silencing library print statements)"""
@@ -840,6 +849,10 @@ class BambuPrinter:
                 "or set BAMBU_USERNAME and BAMBU_PASSWORD environment variables."
             )
 
+        if not has_terminal():
+            self._token = self._load_saved_token()
+            return self._token
+
         print("\n" + "=" * 60)
         print("BambuLab Authentication")
         print("=" * 60)
@@ -913,6 +926,23 @@ class BambuPrinter:
             else:
                 print(f"\nAuthentication failed: {e}")
                 raise
+
+    def _load_saved_token(self) -> str:
+        """
+        Return the token an earlier login saved on this machine, without logging in.
+
+        Every password login makes Bambu Lab email a code. A service that restarts
+        on failure would send one each time, with nobody there to type it in.
+        """
+        auth = BambuAuthenticator()
+        token = auth.load_token()
+        if token and auth.verify_token(token):
+            return token
+        raise BambuLoginRequired(
+            "BAMBU_TOKEN is missing or no longer accepted, and there is no terminal to enter a login code on. "
+            "No code was requested. Run 'bambu_collector --once' in a terminal, "
+            "save the token it prints as BAMBU_TOKEN, then restart this service."
+        )
 
     def _ensure_token(self) -> str:
         """Ensure we have a valid token, refreshing if needed"""
