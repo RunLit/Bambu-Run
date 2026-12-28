@@ -76,7 +76,7 @@ class FilamentAdmin(admin.ModelAdmin):
         }),
         ('Current Status', {
             'fields': ('remaining_percent', 'remaining_weight_grams',
-                       'is_loaded_in_ams', 'current_tray_id', 'last_loaded_date')
+                       'is_loaded_in_ams', 'current_tray_id', 'last_loaded_date', 'depleted_at')
         }),
         ('Purchase Info', {'fields': ('purchase_date', 'purchase_price', 'supplier', 'notes')}),
         ('Timestamps', {'fields': ('created_at', 'updated_at', 'last_used')}),

@@ -193,3 +193,21 @@
     bottom: 0;
     color: var(--cui-link-color);
 }
+
+/* Spools marked as depleted: faded, with the buttons still at full strength */
+.spool-depleted > td:not(:last-child) {
+    opacity: 0.55;
+}
+
+tr[id^="spool-"] {
+    scroll-margin-top: 40vh;
+}
+
+.spool-actions .btn {
+    --cui-btn-padding-x: 0.35rem;
+}
+
+/* While Undo asks for confirmation, make room by hiding View and Edit */
+.spool-actions:has([data-ask-confirm]:not([hidden])) > a {
+    display: none;
+}

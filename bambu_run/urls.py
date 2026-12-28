@@ -16,6 +16,7 @@ urlpatterns = [
     path("filaments/<int:pk>/", views.FilamentDetailView.as_view(), name="filament_detail"),
     path("filaments/<int:pk>/edit/", views.FilamentUpdateView.as_view(), name="filament_update"),
     path("filaments/<int:pk>/delete/", views.FilamentDeleteView.as_view(), name="filament_delete"),
+    path("filaments/<int:pk>/deplete/", views.FilamentDepleteView.as_view(), name="filament_deplete"),
 
     # Sealed stock routes
     path("filaments/stock/", views.StockListView.as_view(), name="stock_list"),

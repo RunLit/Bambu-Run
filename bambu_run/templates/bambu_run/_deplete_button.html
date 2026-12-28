@@ -1,0 +1,19 @@
+{# Projects that list the bambu_run URLs themselves may not have this one yet: show no button then. #}
+{% url 'bambu_run:filament_deplete' filament.pk as deplete_url %}
+{% if deplete_url %}
+<form method="post" action="{{ deplete_url }}" class="d-inline-block">
+    {% csrf_token %}
+    <input type="hidden" name="next" value="{{ request.get_full_path }}">
+    {% if filament.is_depleted %}
+    <input type="hidden" name="depleted" value="0">
+    <button type="button" class="btn {{ size }} btn-outline-secondary" data-ask>Undo</button>
+    <span data-ask-confirm hidden>
+        <button type="submit" class="btn {{ size }} btn-danger">Yes, undo</button>
+        <button type="button" class="btn {{ size }} btn-outline-secondary" data-ask-cancel>Cancel</button>
+    </span>
+    {% else %}
+    <input type="hidden" name="depleted" value="1">
+    <button type="submit" class="btn {{ size }} btn-outline-danger" title="Mark this spool as empty">Deplete</button>
+    {% endif %}
+</form>
+{% endif %}

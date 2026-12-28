@@ -72,7 +72,7 @@ def _product_id(color: FilamentColor) -> Tuple[str, str, str, bool]:
 
 def count_opened() -> Counter:
     """Count the opened spools of every product by color ID, leaving out the empty ones."""
-    spools = Counter(spool_key(spool) for spool in Filament.objects.exclude(remaining_percent=0))
+    spools = Counter(spool_key(spool) for spool in Filament.objects.filter(depleted_at=None).exclude(remaining_percent=0))
     colors = list(FilamentColor.objects.all())
     products: Counter = Counter()
     for color in colors:

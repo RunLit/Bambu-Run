@@ -396,6 +396,7 @@ class Command(BaseCommand):
         ).first()
         if in_this_slot:
             return in_this_slot
+        candidates = candidates.filter(depleted_at=None)
 
         # A spool still recorded in a slot that holds the same filament belongs to that slot, not this one.
         def spec(tray: Dict[str, Any]) -> tuple:

@@ -130,11 +130,11 @@
                     {% elif can_edit_stock %}
                     <form method="post" action="{% url 'bambu_run:stock_undo' change.pk %}" data-stock-form>
                         {% csrf_token %}
-                        <button type="button" class="btn btn-sm btn-outline-secondary" data-stock-ask>Undo</button>
-                        <span data-stock-confirm hidden>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-ask>Undo</button>
+                        <span data-ask-confirm hidden>
                             <span class="me-2">Undo this change?</span>
                             <button type="submit" class="btn btn-sm btn-danger">Yes, undo</button>
-                            <button type="button" class="btn btn-sm btn-outline-secondary" data-stock-cancel>Cancel</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-ask-cancel>Cancel</button>
                         </span>
                     </form>
                     {% endif %}
@@ -199,5 +199,6 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'bambu_run/js/data-ask.js' %}"></script>
 <script src="{% static 'bambu_run/js/filament_stock.js' %}"></script>
 {% endblock %}

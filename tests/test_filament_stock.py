@@ -319,6 +319,6 @@ def test_picker_offers_catalogue_and_opened_spools(db):
 def test_undo_asks_before_it_submits(user_client):
     stock.change_sealed(make_stock().pk, 1, StockChange.Reason.MANUAL)
     page = user_client.get(reverse("bambu_run:stock_list")).content.decode()
-    assert '<button type="button" class="btn btn-sm btn-outline-secondary" data-stock-ask>Undo</button>' in page
-    assert '<span data-stock-confirm hidden>' in page
+    assert '<button type="button" class="btn btn-sm btn-outline-secondary" data-ask>Undo</button>' in page
+    assert '<span data-ask-confirm hidden>' in page
     assert 'Yes, undo</button>' in page

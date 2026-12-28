@@ -73,3 +73,10 @@ def test_stored_spools_come_after_loaded_ones_even_with_an_old_slot(user_client)
     Filament.objects.filter(color="red").update(ams_unit_id=0, current_tray_id=0)
     assert colors(user_client, sort="location") == ["Amber", "Blue", "red"]
     assert colors(user_client, sort="-location") == ["Blue", "Amber", "red"]
+
+
+def test_last_used_first_by_default(user_client):
+    assert colors(user_client) == ["Blue", "Amber", "red"]
+    page = get(user_client).content.decode()
+    assert 'aria-sort="descending"' in page
+    assert 'href="?sort=last_used"' in page

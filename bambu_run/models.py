@@ -495,6 +495,10 @@ class Filament(models.Model):
         null=True, blank=True,
         help_text="Last time this spool was used in a print"
     )
+    depleted_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When the user marked this spool as empty, whatever amount the printer reports"
+    )
 
     class Meta:
         db_table = "infrastructure_filament"
@@ -514,6 +518,11 @@ class Filament(models.Model):
     def __str__(self):
         sn_info = f"[SN:{self.tray_uuid[:8]}...] " if self.tray_uuid else ""
         return f"{sn_info}{self.brand} {self.type} - {self.color} ({self.remaining_percent}%)"
+
+    @property
+    def is_depleted(self) -> bool:
+        """Whether the user marked this spool as empty."""
+        return self.depleted_at is not None
 
     def update_remaining_weight(self):
         """Calculate remaining weight based on percentage"""

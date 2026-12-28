@@ -4,7 +4,8 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
 from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
-from django.urls import reverse_lazy
+from django.urls import reverse, reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib import messages
 from django.db.models import Case, F, OrderBy, ProtectedError, Q, QuerySet, Sum, Value, When
 from django.db.models.functions import Lower, NullIf
@@ -727,8 +728,9 @@ class FilamentListView(LoginRequiredMixin, ListView):
             Case(When(is_loaded_in_ams=True, then=F('current_tray_id'))),
         ]),
         ('Added', 'created_by', ['created_by']),
-        ('Last Used', 'last_used', ['last_used']),
+        ('Last Used', 'last_used', ['last_used', 'last_loaded_date']),
     ]
+    DEFAULT_SORT = ('last_used', True)
     PAGE_SIZE_COOKIE = 'bambu_run_spools_per_page'
     PAGE_SIZE_COOKIE_AGE = 365 * 24 * 60 * 60
 
@@ -757,11 +759,11 @@ class FilamentListView(LoginRequiredMixin, ListView):
         return f'{query.urlencode()}&' if query else ''
 
     def _get_sort(self) -> Tuple[str, bool]:
-        """Return the chosen column and whether it is descending. The column is empty for the default order."""
+        """Return the chosen column and whether it is descending."""
         chosen = self.request.GET.get('sort', '')
         is_descending = chosen.startswith('-')
         name = chosen[1:] if is_descending else chosen
-        return (name, is_descending) if name in [sort for _, sort, _ in self.COLUMNS] else ('', False)
+        return (name, is_descending) if name in [sort for _, sort, _ in self.COLUMNS] else self.DEFAULT_SORT
 
     def _get_columns(self) -> List[Dict[str, Any]]:
         """Describe the column headers: clicking one sorts by it, clicking it again flips the order."""
@@ -777,20 +779,15 @@ class FilamentListView(LoginRequiredMixin, ListView):
             for label, name, _ in self.COLUMNS
         ]
 
-    def get_ordering(self) -> Optional[List[OrderBy]]:
+    def get_ordering(self) -> List[OrderBy]:
         """Sort by the chosen column. Spools without a value always come last."""
         sorted_by, is_descending = self._get_sort()
-        if not sorted_by:
-            return None
         fields = next(fields for _, name, fields in self.COLUMNS if name == sorted_by)
         expressions = [F(field) if isinstance(field, str) else field for field in fields]
         return [OrderBy(field, descending=is_descending, nulls_last=True) for field in expressions] + [F('pk').asc()]
 
     def get_queryset(self):
-        queryset = Filament.objects.all()
-        ordering = self.get_ordering()
-        if ordering:
-            queryset = queryset.order_by(*ordering)
+        queryset = Filament.objects.order_by(*self.get_ordering())
 
         filament_type = self.request.GET.get('type')
         if filament_type:
@@ -801,6 +798,8 @@ class FilamentListView(LoginRequiredMixin, ListView):
             queryset = queryset.filter(is_loaded_in_ams=True)
         elif loaded == 'no':
             queryset = queryset.filter(is_loaded_in_ams=False)
+        elif loaded == 'depleted':
+            queryset = queryset.filter(depleted_at__isnull=False)
 
         ams_type = self.request.GET.get('ams_type')
         if ams_type:
@@ -822,11 +821,11 @@ class FilamentListView(LoginRequiredMixin, ListView):
         context['page_sizes'] = list(self.PAGE_SIZES)
         context['page_size'] = self._get_page_size()
         context['columns'] = self._get_columns()
-        context['sort'] = self.request.GET['sort'] if self._get_sort()[0] else ''
+        context['sort'] = self.request.GET.get('sort', '')
         context['filter_query'] = self._get_filter_query()
         context['total_spools'] = Filament.objects.count()
         context['loaded_spools'] = Filament.objects.filter(is_loaded_in_ams=True).count()
-        context['low_filaments'] = Filament.objects.filter(remaining_percent__lt=20).count()
+        context['low_filaments'] = Filament.objects.filter(remaining_percent__lt=20, depleted_at=None).count()
         context['filament_types'] = sorted(
             set(Filament.objects.exclude(type__isnull=True).exclude(type='').values_list('type', flat=True))
         )
@@ -894,6 +893,29 @@ class FilamentDeleteView(LoginRequiredMixin, DeleteView):
         filament = self.get_object()
         messages.success(self.request, f'Filament spool "{filament}" has been deleted.')
         return super().delete(request, *args, **kwargs)
+
+
+class FilamentDepleteView(LoginRequiredMixin, View):
+    """Mark a spool as empty, or take the mark off again. The amount the printer reports stays as it is."""
+
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        depleted = request.POST.get('depleted')
+        if depleted not in ('0', '1'):
+            return HttpResponseBadRequest('depleted must be 0 or 1')
+        spool = get_object_or_404(Filament, pk=pk)
+        if spool.is_depleted != (depleted == '1'):
+            # update() leaves the other fields alone, because the collector may be saving this spool right now
+            Filament.objects.filter(pk=pk).update(depleted_at=timezone.now() if depleted == '1' else None)
+        return redirect(f'{self._get_return_url()}#spool-{pk}')
+
+    def _get_return_url(self) -> str:
+        """Return the page the button was pressed on, as long as it is on this site."""
+        page = self.request.POST.get('next', '')
+        if url_has_allowed_host_and_scheme(page, {self.request.get_host()}, self.request.is_secure()):
+            return page
+        return reverse('bambu_run:filament_list')
 
 
 class FilamentDetailView(LoginRequiredMixin, DetailView):

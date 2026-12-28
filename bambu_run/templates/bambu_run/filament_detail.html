@@ -15,6 +15,7 @@
         <div class="col-auto">
             {% if not is_basic_user %}
             <a href="{% url 'bambu_run:filament_update' filament.pk %}" class="btn btn-warning">Edit</a>
+            {% include 'bambu_run/_deplete_button.html' with size='' %}
             {% endif %}
             <a href="{% url 'bambu_run:filament_list' %}" class="btn btn-secondary">Back to List</a>
         </div>
@@ -56,7 +57,7 @@
         <div class="col-md-3">
             <div class="card">
                 <div class="card-body">
-                    <h6>Remaining</h6>
+                    <h6>Remaining{% if filament.is_depleted %} <span class="badge bg-dark" title="Marked {{ filament.depleted_at|date:"Y-m-d H:i" }}">Depleted</span>{% endif %}</h6>
                     <div class="progress mb-2" style="height: 25px;">
                         <div class="progress-bar {% if filament.remaining_percent < 20 %}bg-danger{% elif filament.remaining_percent < 50 %}bg-warning{% else %}bg-success{% endif %}"
                              style="width: {{ filament.remaining_percent }}%;">
@@ -206,6 +207,7 @@
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'bambu_run/js/data-ask.js' %}"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1"></script>
 {% if not is_basic_user %}

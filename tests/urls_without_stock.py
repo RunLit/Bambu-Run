@@ -3,6 +3,7 @@ from django.urls import include, path
 
 from bambu_run.urls import urlpatterns as bambu_patterns
 
-without_stock = [pattern for pattern in bambu_patterns if not (pattern.name or "").startswith("stock_")]
+NEW_PAGES = ("stock_", "filament_deplete")
+without_stock = [pattern for pattern in bambu_patterns if not (pattern.name or "").startswith(NEW_PAGES)]
 
 urlpatterns = [path("", include((without_stock, "bambu_run")))]

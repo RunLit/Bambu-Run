@@ -206,6 +206,10 @@ Open **Filament Inventory → Stock** and use **Add Stock** to enter how many se
 - **Spools without RFID:** press **I opened one** when you open a box.
 - Every change is listed under **Recent changes** and can be undone.
 
+## Marking a Spool as Depleted
+
+The printer can still report some filament on a spool that is empty. Press **Deplete** next to the spool in **Filament Inventory** to mark it yourself. The spool stays in the list, but no longer counts as low or opened, and new prints don't clear the mark. Press **Undo** to take it back, with the amount the printer reported.
+
 ## Batch Importing Filament Colors and Filament Types
 
 Bambu-Run ships with a full Bambu Lab color catalog under `docs/Bambu_Color_Catalog/` (one `.txt` file per filament sub-type, e.g. `PLA Basic.txt`, `PETG HF.txt`). Importing these populates the **Filament Colors** database so the dashboard shows proper color names instead of raw hex codes. Spools that already show a hex code get their name too, and `./native/bambu-run.sh update` imports new colors for you. Some colors are listed twice, because the RFID tag carries another code than Bambu Lab's own list.
