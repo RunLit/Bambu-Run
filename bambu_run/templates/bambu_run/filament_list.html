@@ -224,10 +224,12 @@
         </div>
     </div>
 </div>
+{% include 'bambu_run/_deplete_dialog.html' %}
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'bambu_run/js/data-ask.js' %}"></script>
+<script src="{% static 'bambu_run/js/deplete.js' %}"></script>
 <script>
     // Enable Bootstrap tooltips for SN hover
     document.addEventListener('DOMContentLoaded', function() {

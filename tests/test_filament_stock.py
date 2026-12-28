@@ -163,8 +163,58 @@ def test_page_shows_sealed_opened_and_total(load, user_client):
     load(tray())
     Filament.objects.create(brand="Bambu Lab", type="PLA", sub_type="PLA Basic", color="Black",
                             color_hex="#000000", remaining_percent=0)
-    row = user_client.get(reverse("bambu_run:stock_list")).context["rows"][0]
-    assert (row.sealed_count, row.opened, row.total) == (2, 1, 3)
+    product = products(user_client)["Black"]
+    assert (product.sealed, product.opened, product.total) == (2, 1, 3)
+
+
+def products(client) -> dict:
+    return {product.color_name: product for product in client.get(reverse("bambu_run:stock_list")).context["products"]}
+
+
+def make_spool(**fields) -> Filament:
+    return Filament.objects.create(**{
+        "brand": "Bambu Lab", "type": "ABS", "sub_type": "ABS", "color": "White", "color_hex": "#FFFFFF",
+        "remaining_percent": 50, **fields})
+
+
+def test_page_lists_products_that_only_have_opened_spools(user_client):
+    FilamentColor.objects.create(color_name="White", color_code="FFFFFF", filament_type="ABS", filament_sub_type="ABS",
+                                 brand="Bambu Lab")
+    FilamentColor.objects.create(color_name="Red", color_code="FF0000", filament_type="ABS", brand="Bambu Lab")
+    spools = [make_spool(remaining_percent=percent) for percent in (80, 20)]
+    listed = products(user_client)
+    assert list(listed) == ["White"]  # not the whole color catalogue
+    assert (listed["White"].sealed, listed["White"].opened) == (0, 2)
+    page = user_client.get(reverse("bambu_run:stock_list")).content.decode()
+    assert all(reverse("bambu_run:filament_detail", args=[spool.pk]) in page for spool in spools)
+
+
+def test_spool_that_is_not_in_the_catalogue_is_listed_too(user_client):
+    make_spool(brand="eSUN", color="Moss", color_hex="#445522")
+    make_spool(brand="eSUN", color="Moss", color_hex=None)
+    assert products(user_client)["Moss"].opened == 2
+
+
+def test_first_box_can_be_added_straight_from_the_row(user_client):
+    """The hidden fields in the row must be enough for the Add Stock address."""
+    color = FilamentColor.objects.create(color_name="White", color_code="FFFFFF", filament_type="ABS",
+                                         filament_sub_type="ABS", brand="Bambu Lab")
+    make_spool()
+    make_spool(brand="eSUN", color="Moss", color_hex="#445522")
+    listed = products(user_client)
+    assert listed["White"].add_fields == {"boxes": 1, "filament_color": color.pk}
+    for product in listed.values():
+        assert user_client.post(reverse("bambu_run:stock_add"), product.add_fields).status_code == 302
+    assert [(p.sealed, p.opened, p.total) for p in products(user_client).values()] == [(1, 1, 2), (1, 1, 2)]
+
+
+def test_products_are_grouped_by_material(user_client):
+    make_stock(name="Black")
+    make_stock(name="Ash", sub_type="PLA Matte", code="111111")
+    make_stock(name="Amber", code="222222")
+    groups = user_client.get(reverse("bambu_run:stock_list")).context["groups"]
+    assert [(material, [p.color_name for p in items]) for material, items in groups] == [
+        ("PLA Basic", ["Amber", "Black"]), ("PLA Matte", ["Ash"])]
 
 
 def test_filament_page_links_to_stock(user_client):

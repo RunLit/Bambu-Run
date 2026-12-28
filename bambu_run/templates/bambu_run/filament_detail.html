@@ -204,10 +204,12 @@
     </div>
     {% endif %}
 </div>
+{% include 'bambu_run/_deplete_dialog.html' %}
 {% endblock %}
 
 {% block extra_js %}
 <script src="{% static 'bambu_run/js/data-ask.js' %}"></script>
+<script src="{% static 'bambu_run/js/deplete.js' %}"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
 <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1"></script>
 {% if not is_basic_user %}

@@ -5,7 +5,7 @@ A product is a ``FilamentColor`` (brand + material + color). Sealed boxes of one
 are a plain number. Once a box is opened it becomes a ``Filament`` spool of its own.
 """
 
-from collections import Counter
+from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Tuple
 
 from django.db import transaction
@@ -19,6 +19,8 @@ NEW_SPOOL_MIN_PERCENT = 90
 FULL_PERCENT = 100
 
 ProductKey = Tuple[str, str, str, bool]
+#: Brand, material, color name, and whether it is transparent
+ProductID = Tuple[str, str, str, bool]
 
 
 def product_key(
@@ -65,19 +67,96 @@ def same_product(color: FilamentColor) -> List[FilamentColor]:
     return [color] + [other for other in others if _product_id(other) == _product_id(color)]
 
 
-def _product_id(color: FilamentColor) -> Tuple[str, str, str, bool]:
-    material = material_key(color.filament_type, color.filament_sub_type)
-    return color.brand.lower(), material, color.color_name.lower(), color.is_transparent
+def _product_id(color: FilamentColor) -> ProductID:
+    return _make_id(color.brand, color.filament_type, color.filament_sub_type, color.color_name, color.is_transparent)
 
 
-def count_opened() -> Counter:
-    """Count the opened spools of every product by color ID, leaving out the empty ones."""
-    spools = Counter(spool_key(spool) for spool in Filament.objects.filter(depleted_at=None).exclude(remaining_percent=0))
-    colors = list(FilamentColor.objects.all())
-    products: Counter = Counter()
-    for color in colors:
-        products[_product_id(color)] += spools[color_key(color)]
-    return Counter({color.pk: products[_product_id(color)] for color in colors})
+def _make_id(brand: str, type: str, sub_type: Optional[str], color_name: str, is_transparent: bool) -> ProductID:
+    return brand.lower(), material_key(type, sub_type), color_name.lower(), is_transparent
+
+
+@dataclass
+class Product:
+    """One brand, material and color: the sealed boxes on the shelf and the spools that are open"""
+
+    brand: str
+    type: str
+    sub_type: Optional[str]
+    color_name: str
+    hex: Optional[str]
+    is_transparent: bool
+    color: Optional[FilamentColor] = None
+    stock: Optional[FilamentStock] = None
+    spools: List[Filament] = field(default_factory=list)
+
+    @property
+    def material(self) -> str:
+        return self.sub_type or self.type
+
+    @property
+    def name(self) -> str:
+        return product_name(self.color_name, self.type, self.sub_type, self.brand)
+
+    @property
+    def is_automatic(self) -> bool:
+        return is_automatic(self.brand)
+
+    @property
+    def sealed(self) -> int:
+        return self.stock.sealed_count if self.stock else 0
+
+    @property
+    def opened(self) -> int:
+        return len(self.spools)
+
+    @property
+    def total(self) -> int:
+        return self.sealed + self.opened
+
+    @property
+    def add_fields(self) -> Dict[str, Any]:
+        """What to send to the Add Stock address to put the first box of this product on the shelf."""
+        if self.color:
+            return {"boxes": 1, "filament_color": self.color.pk}
+        return {
+            "boxes": 1, "brand": self.brand, "type": self.type, "sub_type": self.sub_type or "",
+            "color_name": self.color_name, "color_hex": self.hex or "",
+        }
+
+
+def list_products() -> List[Product]:
+    """
+    List every product the user owns, by material and color: with boxes in stock, with opened spools, or both.
+
+    Empty and depleted spools are left out. A product that ran out stays as long as it is in stock with 0 boxes.
+    """
+    colors = {color_key(color): color for color in FilamentColor.objects.all()}
+    products: Dict[ProductID, Product] = {}
+    for stock in FilamentStock.objects.select_related("filament_color"):
+        product = _product_of_color(stock.filament_color)
+        product.stock = stock
+        products[_product_id(stock.filament_color)] = product
+
+    open_spools = Filament.objects.filter(depleted_at=None).exclude(remaining_percent=0)
+    for spool in open_spools.order_by("remaining_percent", "pk"):
+        color = colors.get(spool_key(spool))
+        product_id = _product_id(color) if color else _make_id(
+            spool.brand, spool.type, spool.sub_type, spool.color, spool.is_transparent)
+        if product_id not in products:
+            products[product_id] = _product_of_color(color) if color else Product(
+                spool.brand, spool.type, spool.sub_type, spool.color, spool.color_hex, spool.is_transparent)
+        product = products[product_id]
+        product.hex = product.hex or spool.color_hex
+        product.spools.append(spool)
+
+    return sorted(products.values(), key=lambda product: (
+        product.material.lower(), product.color_name.lower(), product.brand.lower()))
+
+
+def _product_of_color(color: FilamentColor) -> Product:
+    return Product(
+        color.brand, color.filament_type, color.filament_sub_type, color.color_name, color.get_hex_color(),
+        color.is_transparent, color)
 
 
 @transaction.atomic
@@ -210,7 +289,7 @@ def product_options() -> List[Dict[str, Any]]:
     """List every product the user can pick: the color catalogue, then opened spools that are not in it."""
     sealed = dict(FilamentStock.objects.values_list("filament_color_id", "sealed_count"))
     colors = list(FilamentColor.objects.all())
-    products: Dict[Tuple[str, str, str, bool], FilamentColor] = {}
+    products: Dict[ProductID, FilamentColor] = {}
     for color in colors:
         product_id = _product_id(color)
         if product_id not in products or color.pk in sealed:

@@ -3,6 +3,7 @@
     'use strict';
 
     const byId = id => document.getElementById(id);
+    const openProducts = new Set();
     let busy = false;
 
     function showError(box, text) {
@@ -16,6 +17,14 @@
         document.querySelectorAll('[data-stock-row]').forEach(row => {
             const text = row.dataset.text.toLowerCase();
             row.hidden = (type && row.dataset.type !== type) || !words.every(word => text.includes(word));
+            const toggle = row.querySelector('[data-stock-toggle]');
+            if (!toggle) return;
+            const isOpen = openProducts.has(row.dataset.stockRow);
+            toggle.setAttribute('aria-expanded', isOpen);
+            row.nextElementSibling.hidden = row.hidden || !isOpen;
+        });
+        document.querySelectorAll('[data-stock-group]').forEach(group => {
+            group.hidden = !group.querySelector('[data-stock-row]:not([hidden])');
         });
     }
 
@@ -35,7 +44,9 @@
             window.location.href = response.url;  // logged out, or not allowed
             return '';
         }
+        const showsChanges = Boolean(byId('stock-changes')?.open);
         document.querySelectorAll('[data-stock-live]').forEach(part => part.replaceWith(page.getElementById(part.id)));
+        if (byId('stock-changes')) byId('stock-changes').open = showsChanges;
         const type = byId('stock-type'), chosen = type.value;
         type.replaceChildren(...page.getElementById('stock-type').children);
         type.value = chosen;
@@ -63,6 +74,14 @@
         if (!event.target.matches('[data-stock-form]')) return;
         event.preventDefault();
         submit(event.target, event.submitter, byId('stock-error'));
+    });
+
+    document.addEventListener('click', event => {
+        const toggle = event.target.closest('[data-stock-toggle]');
+        if (!toggle) return;
+        const name = toggle.closest('[data-stock-row]').dataset.stockRow;
+        if (!openProducts.delete(name)) openProducts.add(name);
+        filterRows();
     });
 
     byId('stock-search').addEventListener('input', filterRows);

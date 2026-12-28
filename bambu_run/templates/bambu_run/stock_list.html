@@ -10,7 +10,7 @@
     <div class="row mb-3 g-3">
         <div class="col">
             <h1>Filament Inventory</h1>
-            <p class="text-body-secondary mb-0">Sealed boxes on the shelf, next to the spools you have opened</p>
+            <p class="text-body-secondary mb-0">What you own, per product. {{ default_brand }} boxes come off by themselves when the AMS sees a new spool.</p>
         </div>
         {% if can_edit_stock %}
         <div class="col-auto">
@@ -43,81 +43,35 @@
         </div>
         {% endfor %}
         {% endif %}
-
-        <div class="row g-3 mb-4">
-            <div class="col-md-4"><div class="card infra-card-info"><div class="card-body">
-                <div class="stat-label">Sealed boxes</div><div class="stat-value">{{ total_sealed }}</div>
-            </div></div></div>
-            <div class="col-md-4"><div class="card infra-card-success"><div class="card-body">
-                <div class="stat-label">Opened spools</div><div class="stat-value">{{ total_opened }}</div>
-            </div></div></div>
-            <div class="col-md-4"><div class="card infra-card-warning"><div class="card-body">
-                <div class="stat-label">No sealed left</div><div class="stat-value">{{ total_run_out }}</div>
-            </div></div></div>
-        </div>
+        <p class="stock-totals"><b>{{ products|length }}</b> product{{ products|length|pluralize }} <b>{{ total_sealed }}</b> sealed <b>{{ total_opened }}</b> opened</p>
     </div>
 
-    <div class="card mb-4"><div class="card-body"><div class="row g-3">
-        <div class="col-md-5"><input type="search" id="stock-search" class="form-control" placeholder="Search..." aria-label="Search stock"></div>
-        <div class="col-md-3">
-            <select id="stock-type" class="form-select" aria-label="Type">
-                <option value="">All Types</option>
-                {% for type in filament_types %}<option>{{ type }}</option>{% endfor %}
-            </select>
-        </div>
-    </div></div></div>
+    <div class="stock-filters">
+        <input type="search" id="stock-search" class="form-control" placeholder="Search..." aria-label="Search stock">
+        <select id="stock-type" class="form-select" aria-label="Type">
+            <option value="">All Types</option>
+            {% for type in filament_types %}<option>{{ type }}</option>{% endfor %}
+        </select>
+    </div>
 
     <div id="stock-tables" data-stock-live>
-        <div class="card mb-4"><div class="card-body"><div class="table-responsive">
-            <table class="table table-hover mb-0">
-                <thead><tr>
-                    <th>Color</th><th>Brand</th><th>Type</th><th>Sub Type</th><th>Sealed</th><th>Opened</th><th>Total</th>
-                    {% if can_edit_stock %}<th>When you open one</th>{% endif %}
-                </tr></thead>
-                <tbody>
-                    {% for row in rows %}
-                    {% with color=row.filament_color %}
-                    <tr class="align-middle" data-stock-row data-type="{{ color.filament_type }}" data-text="{{ color.color_name }} {{ color.brand }} {{ color.filament_type }} {{ color.filament_sub_type|default:'' }}">
-                        <td><div class="d-flex align-items-center gap-2">{% include 'bambu_run/_swatch.html' %}{{ color.color_name }}</div></td>
-                        <td>{{ color.brand }}</td>
-                        <td><span class="badge bg-secondary">{{ color.filament_type }}</span></td>
-                        <td>{% if color.filament_sub_type %}<span class="badge bg-info">{{ color.filament_sub_type }}</span>{% else %}<span class="text-body-secondary">-</span>{% endif %}</td>
-                        <td>
-                            {% if can_edit_stock %}
-                            <form method="post" action="{% url 'bambu_run:stock_adjust' row.pk %}" class="stock-stepper" data-stock-form>
-                                {% csrf_token %}
-                                <button type="submit" name="change" value="-1" class="btn btn-outline-secondary" aria-label="One less {{ row.name }}" {% if not row.sealed_count %}disabled{% endif %}>&minus;</button>
-                                <b>{{ row.sealed_count }}</b>
-                                <button type="submit" name="change" value="1" class="btn btn-outline-secondary" aria-label="One more {{ row.name }}">+</button>
-                            </form>
-                            {% else %}<b>{{ row.sealed_count }}</b>{% endif %}
-                        </td>
-                        <td>{{ row.opened }}</td>
-                        <td><strong>{{ row.total }}</strong></td>
-                        {% if can_edit_stock %}
-                        <td>
-                            {% if row.is_automatic %}
-                            <span class="text-body-secondary"><i class="bi bi-broadcast"></i> Automatic, from AMS</span>
-                            {% else %}
-                            <form method="post" action="{% url 'bambu_run:stock_open' row.pk %}" data-stock-form>
-                                {% csrf_token %}
-                                <button type="submit" class="btn btn-sm btn-success" {% if not row.sealed_count %}disabled{% endif %}><i class="bi bi-box-arrow-up"></i> I opened one</button>
-                            </form>
-                            {% endif %}
-                        </td>
-                        {% endif %}
-                    </tr>
-                    {% endwith %}
-                    {% empty %}
-                    <tr><td colspan="8" class="text-center text-body-secondary py-4">No stock yet.{% if can_edit_stock %} Use Add Stock to enter the sealed boxes you have.{% endif %}</td></tr>
-                    {% endfor %}
-                </tbody>
-            </table>
-        </div></div></div>
+        <table class="stock-table">
+            <thead><tr><th>Product</th><th>Sealed</th><th>Opened</th><th>Total</th></tr></thead>
+            {% for material, items in groups %}
+            <tbody data-stock-group>
+                <tr class="stock-material"><th colspan="4" scope="rowgroup">{{ material }}</th></tr>
+                {% for product in items %}
+                {% include 'bambu_run/_stock_product.html' %}
+                {% endfor %}
+            </tbody>
+            {% empty %}
+            <tbody><tr><td colspan="4" class="text-center text-body-secondary py-4">Nothing here yet.{% if can_edit_stock %} Use Add Stock to enter the sealed boxes you have.{% endif %}</td></tr></tbody>
+            {% endfor %}
+        </table>
 
         {% if changes %}
-        <div class="card mb-4">
-            <div class="card-header">Recent changes</div>
+        <details class="stock-changes" id="stock-changes">
+            <summary>Recent changes</summary>
             <ul class="list-group list-group-flush">
                 {% for change in changes %}
                 <li class="list-group-item d-flex flex-wrap align-items-center gap-3">
@@ -141,7 +95,7 @@
                 </li>
                 {% endfor %}
             </ul>
-        </div>
+        </details>
         {% endif %}
         {{ product_options|json_script:"stock-products" }}
     </div>

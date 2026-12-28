@@ -6,7 +6,7 @@ from django.core.management import call_command
 from django.urls import reverse
 
 from bambu_run.models import Filament, FilamentColor, FilamentStock
-from bambu_run.stock import add_boxes, count_opened, product_options, take_box_for_new_spool
+from bambu_run.stock import add_boxes, list_products, product_options, take_box_for_new_spool
 from bambu_run.utils import match_filament_color
 
 CATALOG = Path(__file__).parent.parent / "docs" / "Bambu_Color_Catalog"
@@ -120,7 +120,8 @@ def test_adding_an_existing_color_by_hand_shows_an_error(client, django_user_mod
 
 def test_a_color_with_two_codes_is_one_product(catalog):
     codes = FilamentColor.objects.filter(color_name="Rosewood")
-    listed, on_tag = codes.get(color_code="4C241C"), codes.get(color_code="3F231C")
+    listed = codes.get(color_code="4C241C")
+    assert codes.count() == 2
     assert [option["name"] for option in product_options()].count("Rosewood PLA Wood") == 1
 
     boxes = FilamentStock.objects.create(filament_color=listed, sealed_count=2)
@@ -129,7 +130,7 @@ def test_a_color_with_two_codes_is_one_product(catalog):
         remaining_percent=100))
     boxes.refresh_from_db()
     assert boxes.sealed_count == 1
-    assert count_opened()[listed.pk] == count_opened()[on_tag.pk] == 1
+    assert [(product.sealed, product.opened) for product in list_products()] == [(1, 1)]
 
 
 def test_adding_the_other_code_adds_to_the_same_boxes(catalog):

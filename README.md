@@ -200,7 +200,9 @@ git pull && docker compose up -d --build        # update
 
 ## Tracking Unopened Spools
 
-Open **Filament Inventory → Stock** and use **Add Stock** to enter how many sealed boxes you have of each product. If a product isn't in the list, you can create it in the same window.
+**Filament Inventory → Stock** lists every product you own, with its sealed boxes and opened spools. Click a product to see its spools, and use **−** and **+** to change the sealed boxes.
+
+Use **Add Stock** to enter several boxes at once, or a product you have never opened. If a product isn't in the list, you can create it in the same window.
 
 - **Bambu Lab spools:** the first time the AMS reads a new spool's RFID, one box comes off the count.
 - **Spools without RFID:** press **I opened one** when you open a box.

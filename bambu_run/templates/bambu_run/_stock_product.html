@@ -1,0 +1,58 @@
+{# One product. Clicking it shows its opened spools in the row below. #}
+<tr class="stock-product" data-stock-row="{{ product.name }}" data-type="{{ product.type }}" data-text="{{ product.name }} {{ product.brand }} {{ product.type }}">
+    <td>
+        {% if product.spools %}
+        <button type="button" class="stock-name" data-stock-toggle aria-expanded="false">
+            <span class="stock-swatch stock-swatch-sm {% if product.is_transparent %}stock-swatch-clear{% endif %}" {% if not product.is_transparent %}style="background-color: {{ product.hex|default:'#999' }}"{% endif %}></span>
+            {{ product.color_name }}{% if not product.is_automatic %} <small>{{ product.brand }}</small>{% endif %}
+            <i class="bi bi-chevron-right"></i>
+        </button>
+        {% else %}
+        <span class="stock-name">
+            <span class="stock-swatch stock-swatch-sm {% if product.is_transparent %}stock-swatch-clear{% endif %}" {% if not product.is_transparent %}style="background-color: {{ product.hex|default:'#999' }}"{% endif %}></span>
+            {{ product.color_name }}{% if not product.is_automatic %} <small>{{ product.brand }}</small>{% endif %}
+        </span>
+        {% endif %}
+        {% if can_edit_stock and product.sealed and not product.is_automatic %}
+        <form method="post" action="{% url 'bambu_run:stock_open' product.stock.pk %}" class="d-inline" data-stock-form>
+            {% csrf_token %}<button type="submit" class="btn btn-sm btn-link py-0">I opened one</button>
+        </form>
+        {% endif %}
+    </td>
+    <td>
+        {% if not can_edit_stock %}
+        <span{% if not product.sealed %} class="stock-zero"{% endif %}>{{ product.sealed }}</span>
+        {% elif product.stock %}
+        <form method="post" action="{% url 'bambu_run:stock_adjust' product.stock.pk %}" class="stock-stepper" data-stock-form>
+            {% csrf_token %}
+            <button type="submit" name="change" value="-1" aria-label="One less {{ product.name }}" {% if not product.sealed %}disabled{% endif %}>&minus;</button>
+            <span{% if not product.sealed %} class="stock-zero"{% endif %}>{{ product.sealed }}</span>
+            <button type="submit" name="change" value="1" aria-label="One more {{ product.name }}">+</button>
+        </form>
+        {% else %}
+        <form method="post" action="{% url 'bambu_run:stock_add' %}" class="stock-stepper" data-stock-form>
+            {% csrf_token %}
+            {% for name, value in product.add_fields.items %}<input type="hidden" name="{{ name }}" value="{{ value }}">{% endfor %}
+            <button type="button" aria-label="One less {{ product.name }}" disabled>&minus;</button>
+            <span class="stock-zero">0</span>
+            <button type="submit" aria-label="One more {{ product.name }}">+</button>
+        </form>
+        {% endif %}
+    </td>
+    <td{% if not product.opened %} class="stock-zero"{% endif %}>{{ product.opened }}</td>
+    <td class="stock-total">{{ product.total }}</td>
+</tr>
+{% if product.spools %}
+<tr class="stock-spools" hidden>
+    <td colspan="4">
+        {% for spool in product.spools %}
+        <a href="{% url 'bambu_run:filament_detail' spool.pk %}">
+            <span class="stock-level"><span class="{% if spool.remaining_percent < 20 %}bg-danger{% elif spool.remaining_percent < 50 %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ spool.remaining_percent }}%"></span></span>
+            <span class="stock-percent">{% if spool.remaining_percent < 0 %}?{% else %}{{ spool.remaining_percent }}%{% endif %}</span>
+            <span>{% if spool.is_loaded_in_ams %}{{ spool.ams_type|default:"AMS" }} · Tray {{ spool.current_tray_id }}{% else %}Storage{% endif %}</span>
+            <span class="stock-serial">{% if spool.tray_uuid %}{{ spool.tray_uuid|slice:":8" }}{% endif %}</span>
+        </a>
+        {% endfor %}
+    </td>
+</tr>
+{% endif %}

@@ -6,7 +6,7 @@ from django.urls import reverse
 
 from bambu_run import stock
 from bambu_run.management.commands.bambu_collector import Command
-from bambu_run.models import Filament, FilamentColor
+from bambu_run.models import Filament
 
 
 @pytest.fixture
@@ -75,7 +75,7 @@ def test_returns_to_the_page_it_was_pressed_on(user_client, spool):
 def test_button_changes_to_undo(user_client, spool, page):
     url = reverse(f"bambu_run:{page}", args=[spool.pk] if page == "filament_detail" else [])
     before = user_client.get(url).content.decode()
-    assert "Deplete</button>" in before and "data-ask" not in before.replace("data-ask.js", "")
+    assert "Deplete</button>" in before and "Yes, undo" not in before
     mark(user_client, spool)
     after = user_client.get(url).content.decode()
     assert "Deplete</button>" not in after
@@ -91,11 +91,18 @@ def test_filter_and_low_count(user_client, spool):
 
 
 def test_depleted_spool_is_not_counted_as_opened_stock(user_client, spool):
-    color = FilamentColor.objects.create(
-        color_code="FF0000", color_name="Red", filament_type="PLA", filament_sub_type="PLA Basic", brand="Bambu Lab")
-    assert stock.count_opened()[color.pk] == 1
+    assert [product.opened for product in stock.list_products()] == [1]
     mark(user_client, spool)
-    assert stock.count_opened()[color.pk] == 0
+    assert stock.list_products() == []
+
+
+@pytest.mark.parametrize("page", ["filament_list", "filament_detail"])
+def test_deplete_opens_a_window_instead_of_submitting(user_client, spool, page):
+    url = reverse(f"bambu_run:{page}", args=[spool.pk] if page == "filament_detail" else [])
+    html = user_client.get(url).content.decode()
+    button = html[:html.index("Deplete</button>")].rsplit("<button", 1)[1]
+    assert 'type="button"' in button and 'data-coreui-target="#deplete-dialog"' in button
+    assert html.count('id="deplete-dialog"') == 1
 
 
 def test_new_spool_without_rfid_does_not_reuse_a_depleted_one(user_client, spool):

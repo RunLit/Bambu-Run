@@ -1,4 +1,5 @@
 from datetime import timedelta, datetime
+from itertools import groupby
 from django.views.generic import TemplateView, View, ListView, CreateView, UpdateView, DetailView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.shortcuts import get_object_or_404, redirect
@@ -941,7 +942,7 @@ class FilamentDetailView(LoginRequiredMixin, DetailView):
 # ==================== Stock Views ====================
 
 class StockListView(LoginRequiredMixin, TemplateView):
-    """Sealed boxes next to opened spools, per product"""
+    """Every product the user owns: sealed boxes next to opened spools"""
 
     template_name = 'bambu_run/stock_list.html'
     RECENT_CHANGES = 10
@@ -952,17 +953,17 @@ class StockListView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
         context = super().get_context_data(**kwargs)
-        rows = self._get_rows()
+        products = stock.list_products()
         can_edit = self.can_edit_stock()
         context.update({
             'bambu_run_base_template': app_settings.BASE_TEMPLATE,
             'can_edit_stock': can_edit,
             'default_brand': app_settings.AUTO_CREATE_BRAND,
-            'rows': rows,
-            'total_sealed': sum(row.sealed_count for row in rows),
-            'total_opened': sum(row.opened for row in rows),
-            'total_run_out': sum(not row.sealed_count for row in rows),
-            'filament_types': sorted({row.filament_color.filament_type for row in rows}),
+            'products': products,
+            'groups': [(name, list(group)) for name, group in groupby(products, key=lambda item: item.material)],
+            'total_sealed': sum(product.sealed for product in products),
+            'total_opened': sum(product.opened for product in products),
+            'filament_types': sorted({product.type for product in products}),
             'changes': self._get_changes(),
             'questions': self._get_questions(),
             'product_options': stock.product_options() if can_edit else [],
@@ -970,16 +971,6 @@ class StockListView(LoginRequiredMixin, TemplateView):
             'existing_brands': FilamentType.objects.values_list('brand', flat=True).distinct().order_by('brand'),
         })
         return context
-
-    def _get_rows(self) -> List[FilamentStock]:
-        opened = stock.count_opened()
-        rows = list(FilamentStock.objects.select_related('filament_color'))
-        for row in rows:
-            row.opened = opened[row.filament_color_id]
-            row.total = row.sealed_count + row.opened
-            row.is_automatic = stock.is_automatic(row.filament_color.brand)
-            row.name = stock.color_product_name(row.filament_color)
-        return rows
 
     def _get_changes(self) -> List[StockChange]:
         shown = [StockChange.Status.APPLIED, StockChange.Status.UNDONE]
