@@ -6,11 +6,6 @@
 
 Richer data, powerful customization for your Bambu Lab 3D printer.
 
-<p align="center">
-  <img src="docs/images/spotlight.gif" alt="Spotlight: animated charts of filament used per month, what to buy next, your colors and your biggest projects" width="100%"/>
-  <br/><em>What did you print this year, and what should you buy next? <a href="#spotlight">Spotlight</a> tells you, with charts you can make yourself.</em>
-</p>
-
 Bambu-Run is a self-hosted web dashboard that gives you:
 - Real-time monitoring and logging (temperatures, fan speeds, print progress, and more)
 - Automatic filament inventory tracking and usage monitoring (AMS required)
@@ -30,6 +25,12 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
 ## What It Looks Like
 
 <table>
+  <tr>
+    <td colspan="2">
+      <p align="center"><strong>Spotlight</strong><br/>What did you print this year, and what should you buy next? <a href="#spotlight">Make your own charts</a> from your prints.</p>
+      <img src="docs/images/spotlight.gif" alt="Scrolling through the Spotlight page while its charts draw themselves" width="100%"/>
+    </td>
+  </tr>
   <tr>
     <td width="50%" valign="top">
       <p align="center"><strong>Live Dashboard</strong><br/>Real-time nozzle temps, bed temp, print progress, and chamber light.</p>
