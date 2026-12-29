@@ -58,13 +58,8 @@
             <div class="card">
                 <div class="card-body">
                     <h6>Remaining{% if filament.is_depleted %} <span class="badge bg-dark" title="Marked {{ filament.depleted_at|date:"Y-m-d H:i" }}">Depleted</span>{% endif %}</h6>
-                    <div class="progress mb-2" style="height: 25px;">
-                        <div class="progress-bar {% if filament.remaining_percent < 20 %}bg-danger{% elif filament.remaining_percent < 50 %}bg-warning{% else %}bg-success{% endif %}"
-                             style="width: {{ filament.remaining_percent }}%;">
-                            {{ filament.remaining_percent }}%
-                        </div>
-                    </div>
-                    <small>{{ filament.remaining_weight_grams|default:"?" }}g of {{ filament.initial_weight_grams|default:"?" }}g</small>
+                    <div class="percent-wide mb-2">{% include 'bambu_run/_remaining.html' %}</div>
+                    <small>{% if filament.percent_left == 0 %}0{% else %}{{ filament.remaining_weight_grams|default:"?" }}{% endif %}g of {{ filament.initial_weight_grams|default:"?" }}g</small>
                 </div>
             </div>
         </div>

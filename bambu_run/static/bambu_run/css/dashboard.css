@@ -195,6 +195,50 @@
     }
 }
 
+/* What is left on a spool. The number stands next to the bar, so it is never cut off. */
+.percent {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.percent-bar {
+    flex: none;
+    width: 80px;
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--cui-secondary-bg);
+}
+
+.percent-bar span {
+    display: block;
+    height: 100%;
+}
+
+.percent-text {
+    flex: none;
+    width: 5ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The table of spools is full: keep this column as narrow as it was */
+tr[id^="spool-"] .percent-bar {
+    width: 56px;
+    height: 6px;
+}
+
+tr[id^="spool-"] .percent-text {
+    width: 4.5ch;
+}
+
+.percent-wide .percent-bar {
+    flex: 1;
+    height: 8px;
+    border-radius: 4px;
+}
+
 /* Stock page */
 .stock-swatch {
     display: inline-block;
@@ -344,25 +388,6 @@
     color: var(--cui-body-color);
 }
 
-.stock-level {
-    width: 80px;
-    height: 4px;
-    border-radius: 2px;
-    overflow: hidden;
-    background: var(--cui-secondary-bg);
-}
-
-.stock-level span {
-    display: block;
-    height: 100%;
-}
-
-.stock-percent {
-    flex: none;
-    width: 5ch;
-    text-align: right;
-}
-
 .stock-serial {
     font-family: var(--cui-font-monospace);
     opacity: 0.6;
@@ -420,7 +445,7 @@ tr[id^="spool-"] {
         padding-inline: 0.1rem;
     }
 
-    .stock-level {
+    .stock-spools .percent-bar {
         width: 40px;
     }
 

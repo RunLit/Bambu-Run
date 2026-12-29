@@ -149,8 +149,10 @@ def list_products() -> List[Product]:
         product.stock = stock
         products[_product_id(stock.filament_color)] = product
 
-    open_spools = Filament.objects.filter(depleted_at=None).exclude(remaining_percent=0)
+    open_spools = Filament.objects.filter(depleted_at=None)
     for spool in open_spools.order_by("remaining_percent", "pk"):
+        if spool.percent_left == 0:
+            continue
         color = colors.get(spool_key(spool))
         product_id = _product_id(color) if color else _make_id(
             spool.brand, spool.type, spool.sub_type, spool.color, spool.is_transparent)

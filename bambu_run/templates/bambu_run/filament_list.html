@@ -136,14 +136,9 @@
                             </td>
                             <td class="align-middle">
                                 {% if filament.is_depleted %}
-                                <span class="badge bg-dark" title="Marked {{ filament.depleted_at|date:"Y-m-d H:i" }}. The printer reports {{ filament.remaining_percent }}%.">Depleted</span>
+                                <span class="badge bg-dark" title="Marked {{ filament.depleted_at|date:"Y-m-d H:i" }}. The printer reports {{ filament.percent_left|default_if_none:"?" }}%.">Depleted</span>
                                 {% else %}
-                                <div class="progress" style="height: 20px; min-width: 80px;">
-                                    <div class="progress-bar {% if filament.remaining_percent < 20 %}bg-danger{% elif filament.remaining_percent < 50 %}bg-warning{% else %}bg-success{% endif %}"
-                                         style="width: {{ filament.remaining_percent }}%;">
-                                        {{ filament.remaining_percent }}%
-                                    </div>
-                                </div>
+                                {% include 'bambu_run/_remaining.html' %}
                                 {% endif %}
                             </td>
                             <td class="align-middle">

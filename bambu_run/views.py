@@ -8,8 +8,8 @@ from django.urls import reverse, reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.db.models import Case, F, OrderBy, ProtectedError, Q, QuerySet, Sum, Value, When
-from django.db.models.functions import Lower, NullIf
+from django.db.models import Case, F, OrderBy, ProtectedError, Q, QuerySet, Sum, Value, When, Window
+from django.db.models.functions import Lag, Lower, NullIf
 from typing import Any, Dict, List, Optional, Tuple
 import json
 import zoneinfo
@@ -43,6 +43,8 @@ _MAX_CHART_POINTS = 1440
 # Fallback window for requests that don't specify a full date range. Without it a
 # bare API call scans the entire metrics table.
 _DEFAULT_WINDOW = timedelta(hours=24)
+# Stands for "no earlier reading" where a percentage is compared to the one before it
+_NO_READING = -1000
 
 
 def resolve_printer_from_request(pk):
@@ -645,67 +647,71 @@ class PrinterDataAPIView(LoginRequiredMixin, View):
 
 
 class FilamentUsageDataAPIView(LoginRequiredMixin, View):
-    """API endpoint for filament usage history with date/time filtering"""
+    """
+    What was left on a spool over time, for its usage chart.
 
-    def get(self, request, pk):
-        start_date = request.GET.get("start_date")
-        end_date = request.GET.get("end_date")
-        start_time = request.GET.get("start_time", "00:00")
-        end_time = request.GET.get("end_time", "23:59")
+    A spool is read every 30 seconds but rarely changes, so only the changes are sent, plus the last reading. Readings
+    are stored in time order, so their period is a range of ids: that needs no look at the big metrics table.
+    """
 
-        try:
-            filament = Filament.objects.get(pk=pk)
-            tz = zoneinfo.ZoneInfo(app_settings.TIMEZONE)
-            query = filament.usage_snapshots.select_related('printer_metric')
-
-            if start_date and start_time:
-                from datetime import datetime
-                start_dt_naive = datetime.strptime(f"{start_date} {start_time}", "%Y-%m-%d %H:%M")
-                start_dt = start_dt_naive.replace(tzinfo=tz)
-                query = query.filter(printer_metric__timestamp__gte=start_dt)
-
-            if end_date and end_time:
-                from datetime import datetime
-                end_dt_naive = datetime.strptime(f"{end_date} {end_time}", "%Y-%m-%d %H:%M")
-                end_dt = end_dt_naive.replace(tzinfo=tz)
-                query = query.filter(printer_metric__timestamp__lte=end_dt)
-
-            fallback_used = False
-            if not start_date and not end_date:
-                time_24h_ago = timezone.now() - timedelta(hours=24)
-                default_query = query.filter(printer_metric__timestamp__gte=time_24h_ago)
-                if default_query.exists():
-                    snapshots = default_query.order_by('printer_metric__timestamp')
-                else:
-                    # Fallback: show 24h window ending at the most recent available snapshot
-                    last_snapshot = query.order_by('-printer_metric__timestamp').first()
-                    if last_snapshot:
-                        last_ts = last_snapshot.printer_metric.timestamp
-                        fallback_start = last_ts - timedelta(hours=24)
-                        snapshots = query.filter(
-                            printer_metric__timestamp__gte=fallback_start,
-                            printer_metric__timestamp__lte=last_ts
-                        ).order_by('printer_metric__timestamp')
-                        fallback_used = True
-                    else:
-                        snapshots = query.none()
-            else:
-                snapshots = query.order_by('printer_metric__timestamp')
-
-            data = {
-                "timestamps": [s.printer_metric.timestamp.astimezone(tz).strftime('%Y-%m-%d %H:%M') for s in snapshots],
-                "remaining": [s.remain_percent for s in snapshots],
-                "fallback_used": fallback_used,
-            }
-
-            return JsonResponse(data)
-
-        except Filament.DoesNotExist:
+    def get(self, request: HttpRequest, pk: int) -> JsonResponse:
+        filament = Filament.objects.filter(pk=pk).first()
+        if filament is None:
             return JsonResponse({"error": "Filament not found"}, status=404)
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return JsonResponse({"error": str(e)}, status=500)
+        try:
+            start, end = self._get_period()
+        except ValueError:
+            return JsonResponse({"error": "Dates must look like 2026-12-31, and times like 23:59"}, status=400)
+
+        readings = filament.usage_snapshots.filter(remain_percent__isnull=False).order_by('printer_metric_id')
+        is_fallback = False
+        if start is None and end is None:
+            start = timezone.now() - _DEFAULT_WINDOW
+            last = readings.values_list('printer_metric_id', 'printer_metric__timestamp').last()
+            is_fallback = last is not None and last[1] < start
+            if is_fallback:
+                start = last[1] - _DEFAULT_WINDOW
+
+        points = self._get_changes(self._filter_period(readings, start, end))
+        tz = zoneinfo.ZoneInfo(app_settings.TIMEZONE)
+        times = dict(PrinterMetrics.objects.filter(pk__in=[pk for pk, _ in points]).values_list('pk', 'timestamp'))
+        return JsonResponse({
+            "timestamps": [times[pk].astimezone(tz).strftime('%Y-%m-%d %H:%M') for pk, _ in points],
+            "remaining": [max(percent, 0) for _, percent in points],
+            "fallback_used": is_fallback,
+        })
+
+    def _get_period(self) -> Tuple[Optional[datetime], Optional[datetime]]:
+        """Return the start and end asked for. Raise ``ValueError`` if one is not a date and time."""
+        tz = zoneinfo.ZoneInfo(app_settings.TIMEZONE)
+
+        def parse(name: str, default_time: str) -> Optional[datetime]:
+            day = self.request.GET.get(f'{name}_date')
+            clock = self.request.GET.get(f'{name}_time') or default_time
+            return datetime.strptime(f'{day} {clock}', '%Y-%m-%d %H:%M').replace(tzinfo=tz) if day else None
+
+        return parse('start', '00:00'), parse('end', '23:59')
+
+    @staticmethod
+    def _filter_period(readings: QuerySet, start: Optional[datetime], end: Optional[datetime]) -> QuerySet:
+        metrics = PrinterMetrics.objects.order_by('timestamp', 'pk')
+        if start:
+            first = metrics.filter(timestamp__gte=start).values_list('pk', flat=True).first()
+            readings = readings.filter(printer_metric_id__gte=first) if first else readings.none()
+        if end:
+            last = metrics.filter(timestamp__lte=end).values_list('pk', flat=True).last()
+            readings = readings.filter(printer_metric_id__lte=last) if last else readings.none()
+        return readings
+
+    @staticmethod
+    def _get_changes(readings: QuerySet) -> List[Tuple[int, int]]:
+        """Return (metric id, percent) where the percentage changed, and for the last reading."""
+        previous = Window(Lag('remain_percent', default=_NO_READING), order_by=F('printer_metric_id').asc())
+        fields = ('printer_metric_id', 'remain_percent')
+        changes = readings.annotate(previous=previous).exclude(previous=F('remain_percent'))
+        points = sample_metrics(list(changes.values_list(*fields)))
+        last = readings.values_list(*fields).last()
+        return points + [last] if last and points[-1] != last else points
 
 
 # ==================== Filament CRUD Views ====================

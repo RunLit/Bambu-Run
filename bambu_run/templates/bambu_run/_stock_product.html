@@ -44,8 +44,7 @@
     <td colspan="4">
         {% for spool in product.spools %}
         <a href="{% url 'bambu_run:filament_detail' spool.pk %}">
-            <span class="stock-level"><span class="{% if spool.remaining_percent < 20 %}bg-danger{% elif spool.remaining_percent < 50 %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ spool.remaining_percent }}%"></span></span>
-            <span class="stock-percent">{% if spool.remaining_percent < 0 %}?{% else %}{{ spool.remaining_percent }}%{% endif %}</span>
+            {% include 'bambu_run/_remaining.html' with filament=spool %}
             <span>{% if spool.is_loaded_in_ams %}{{ spool.ams_type|default:"AMS" }} · Tray {{ spool.current_tray_id }}{% else %}Storage{% endif %}</span>
             <span class="stock-serial">{% if spool.tray_uuid %}{{ spool.tray_uuid|slice:":8" }}{% endif %}</span>
         </a>

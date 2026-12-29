@@ -1,0 +1,7 @@
+{# What is left on a spool: a bar with the number next to it, so a low number still fits. Set "filament". #}
+{% with left=filament.percent_left %}
+<span class="percent">
+    <span class="percent-bar"><span class="{% if left < 20 %}bg-danger{% elif left < 50 %}bg-warning{% else %}bg-success{% endif %}" style="width: {{ left|default_if_none:0 }}%"></span></span>
+    <span class="percent-text">{% if left is None %}?{% else %}{{ left }}%{% endif %}</span>
+</span>
+{% endwith %}

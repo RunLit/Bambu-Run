@@ -7,11 +7,14 @@ Skipped when Playwright is not installed. To run it::
     pytest tests/test_stock_page_browser.py
 """
 import os
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from django.urls import reverse
 
-from bambu_run.models import Filament, FilamentColor, FilamentStock
+from bambu_run.models import (
+    Filament, FilamentColor, FilamentSnapshot, FilamentStock, Printer, PrinterMetrics,
+)
 
 sync_api = pytest.importorskip("playwright.sync_api")
 expect = sync_api.expect
@@ -235,3 +238,33 @@ def test_sorting_orders_the_headings_and_the_colors_inside_them(page, column, as
     assert order[white + 1] == "spools"
     assert order.index("abs") < white
     assert ("pla basic" in order[order.index("abs"):white]) is False
+
+
+def test_a_low_percentage_is_never_cut_off(page, live_server):
+    Filament.objects.update(remaining_percent=3)
+    page.goto(live_server.url + reverse("bambu_run:filament_list"))
+    text = page.locator(".percent-text").first
+    expect(text).to_have_text("3%")
+    text_box, bar_box = text.bounding_box(), page.locator(".percent-bar").first.bounding_box()
+    assert text_box["x"] >= bar_box["x"] + bar_box["width"]
+    assert text.evaluate("element => element.scrollWidth <= element.clientWidth")
+    page.set_viewport_size({"width": 1500, "height": 900})
+    assert page.locator(".table-responsive").evaluate("box => box.scrollWidth <= box.clientWidth")
+
+
+def test_the_usage_chart_keeps_time_to_scale(page, live_server):
+    """Few points are sent, so the x axis has to place them by time and not one after another."""
+    spool = Filament.objects.first()
+    printer = Printer.objects.create(name="P", model="H2C")
+    start = datetime(2026, 3, 1, tzinfo=timezone.utc)
+    for day, percent in ((0, 90), (1, 80), (9, 70), (10, 70)):
+        metric = PrinterMetrics.objects.create(device=printer, timestamp=start + timedelta(days=day))
+        FilamentSnapshot.objects.create(printer_metric=metric, filament=spool, tray_id=0, remain_percent=percent)
+    page.goto(live_server.url + reverse("bambu_run:filament_detail", args=[spool.pk]))
+    page.locator("#filamentStartDate").fill("2026-03-01")
+    page.locator("#filamentEndDate").fill("2026-03-31")
+    page.locator("#refreshFilamentChart").click()
+    expect(page.locator("#filamentDateRange")).to_have_text("(2026-03-01 to 2026-03-31)")
+    x = page.evaluate("usageChart.update('none'), usageChart.getDatasetMeta(0).data.map(point => point.x)")
+    assert len(x) == 4
+    assert (x[2] - x[1]) / (x[1] - x[0]) == pytest.approx(8, rel=0.05)

@@ -13,7 +13,7 @@
     </span>
     {% else %}
     <input type="hidden" name="depleted" value="1">
-    <button type="button" class="btn {{ size }} btn-outline-danger" title="Mark this spool as empty" data-coreui-toggle="modal" data-coreui-target="#deplete-dialog" data-spool="{{ filament.color }} {{ filament.sub_type|default:filament.type }}, {{ filament.remaining_percent }}% left">Deplete</button>
+    <button type="button" class="btn {{ size }} btn-outline-danger" title="Mark this spool as empty" data-coreui-toggle="modal" data-coreui-target="#deplete-dialog" data-spool="{{ filament.color }} {{ filament.sub_type|default:filament.type }}, {{ filament.percent_left|default_if_none:"?" }}% left">Deplete</button>
     {% endif %}
 </form>
 {% endif %}

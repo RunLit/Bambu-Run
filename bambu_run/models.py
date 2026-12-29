@@ -1,3 +1,5 @@
+from typing import Optional
+
 from django.db import models
 from django.utils import timezone
 
@@ -517,7 +519,19 @@ class Filament(models.Model):
 
     def __str__(self):
         sn_info = f"[SN:{self.tray_uuid[:8]}...] " if self.tray_uuid else ""
-        return f"{sn_info}{self.brand} {self.type} - {self.color} ({self.remaining_percent}%)"
+        return f"{sn_info}{self.brand} {self.type} - {self.color} ({'?' if self.percent_left is None else self.percent_left}%)"
+
+    @property
+    def percent_left(self) -> Optional[int]:
+        """
+        What is left on the spool, or ``None`` if nobody knows.
+
+        The printer counts on below zero when a spool with an RFID tag lasts longer than expected: that is empty.
+        Without a tag, a negative number means it can't tell.
+        """
+        if self.remaining_percent < 0:
+            return 0 if self.tray_uuid or self.tag_uid else None
+        return self.remaining_percent
 
     @property
     def is_depleted(self) -> bool:
@@ -677,7 +691,8 @@ class FilamentSnapshot(models.Model):
         indexes = [
             models.Index(fields=['printer_metric', 'tray_id']),
             models.Index(fields=['printer_metric', 'ams_unit_id', 'tray_id']),
-            models.Index(fields=['filament']),
+            # Holds all the usage chart needs, so a spool's history is read without touching the table
+            models.Index(fields=['filament', 'printer_metric', 'remain_percent'], name='filament_history_idx'),
         ]
 
     def __str__(self):
