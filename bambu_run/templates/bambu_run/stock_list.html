@@ -92,7 +92,12 @@
                         {% for product in products %}
                         {% ifchanged product.material|lower %}
                         <tr class="stock-material" data-stock-group="{{ product.material|lower }}">
-                            <th scope="rowgroup">{{ product.material }}</th>
+                            <th scope="rowgroup">
+                                <button type="button" class="stock-name" data-stock-fold aria-expanded="true">
+                                    <i class="bi bi-chevron-right"></i>
+                                    <span class="stock-fold-name">{{ product.material }}</span>
+                                </button>
+                            </th>
                             <td><span class="stock-stepper"><span data-stock-sum="sealed"></span></span></td>
                             <td data-stock-sum="opened"></td>
                             <td data-stock-sum="total"></td>

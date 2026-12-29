@@ -220,11 +220,19 @@
     z-index: 5;
 }
 
+.stock-table {
+    --stock-indent: 2rem; /* each level sits this much further in: material, product, spool */
+}
+
 .stock-table th:first-child {
     width: 40%;
 }
 
-.stock-table th button {
+.stock-table .stock-product > td:first-child {
+    padding-left: var(--stock-indent);
+}
+
+.stock-table [data-stock-sort] button {
     padding: 0;
     border: 0;
     background: none;
@@ -236,6 +244,10 @@
     padding-block: 0.4rem !important;
     background: var(--cui-tertiary-bg) !important;
     font-weight: 600;
+}
+
+.stock-material .stock-name {
+    font-weight: inherit;
 }
 
 .stock-material .stock-stepper {
@@ -315,7 +327,7 @@
 }
 
 .stock-table .stock-spools td {
-    padding: 0 0 0.5rem 34px;
+    padding: 0 0 0.5rem calc(2 * var(--stock-indent));
 }
 
 .stock-spools a {
@@ -346,7 +358,8 @@
 }
 
 .stock-percent {
-    width: 4ch;
+    flex: none;
+    width: 5ch;
     text-align: right;
 }
 
@@ -391,6 +404,7 @@ tr[id^="spool-"] {
 
     /* Keep the count and its buttons on the screen */
     .stock-table {
+        --stock-indent: 0.9rem;
         white-space: normal !important;
     }
 
@@ -403,7 +417,7 @@ tr[id^="spool-"] {
     }
 
     .stock-table > :not(caption) > * > * {
-        padding-inline: 0.15rem;
+        padding-inline: 0.1rem;
     }
 
     .stock-level {
@@ -415,7 +429,7 @@ tr[id^="spool-"] {
     }
 
     .stock-stepper button {
-        width: 28px;
+        width: 24px;
     }
 
     .stock-stepper span {
@@ -423,7 +437,7 @@ tr[id^="spool-"] {
     }
 
     .stock-material .stock-stepper {
-        padding-left: 28px;
+        padding-left: 24px;
     }
 
     .stock-product > :nth-child(4),

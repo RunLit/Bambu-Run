@@ -5,6 +5,8 @@
     const byId = id => document.getElementById(id);
     const productRows = () => [...document.querySelectorAll('[data-stock-row]')];
     const collapsed = new Set();   // product keys
+    const folded = new Set();      // materials
+    const foldedHits = new Set();  // materials folded while searching: a new search shows all it finds
     const pending = new Map();     // product key -> boxes more or less, not saved yet
     const sort = {column: 'product', descending: false};
     let busy = false;
@@ -29,9 +31,16 @@
         if (less) less.disabled = saved + change === 0;
     }
 
-    function drawVisible(row, words, type) {
-        const text = row.dataset.text.toLowerCase();
-        row.hidden = (type && row.dataset.type !== type) || !words.every(word => text.includes(word));
+    const searchWords = () => byId('stock-search').value.toLowerCase().split(/\s+/).filter(Boolean);
+    const foldedNow = () => searchWords().length || byId('stock-type').value ? foldedHits : folded;
+
+    function isFound(row) {
+        const text = row.dataset.text.toLowerCase(), type = byId('stock-type').value;
+        return (!type || row.dataset.type === type) && searchWords().every(word => text.includes(word));
+    }
+
+    function drawVisible(row) {
+        row.hidden = !isFound(row) || foldedNow().has(row.dataset.material);
         const toggle = row.querySelector('[data-stock-toggle]');
         if (!toggle) return;
         const isOpen = !collapsed.has(row.dataset.stockRow);
@@ -39,9 +48,9 @@
         row.nextElementSibling.hidden = row.hidden || !isOpen;
     }
 
-    /* Add up the products that are shown under a heading, with their unsaved changes. */
+    /* Add up the products found under a heading, folded or not, with their unsaved changes. */
     function drawHeading(heading) {
-        const rows = productRows().filter(row => row.dataset.material === heading.dataset.stockGroup && !row.hidden);
+        const rows = productRows().filter(row => row.dataset.material === heading.dataset.stockGroup && isFound(row));
         const sum = count => rows.reduce((total, row) => total + count(row), 0);
         const sealed = sum(row => Number(row.dataset.sealed) + (pending.get(row.dataset.stockRow) || 0));
         const opened = sum(row => Number(row.dataset.opened));
@@ -50,14 +59,14 @@
             cell.textContent = totals[cell.dataset.stockSum];
         });
         heading.hidden = !rows.length;
+        heading.querySelector('[data-stock-fold]')
+            .setAttribute('aria-expanded', !foldedNow().has(heading.dataset.stockGroup));
     }
 
     function draw() {
-        const words = byId('stock-search').value.toLowerCase().split(/\s+/).filter(Boolean);
-        const type = byId('stock-type').value;
         productRows().forEach(row => {
             drawCount(row);
-            drawVisible(row, words, type);
+            drawVisible(row);
         });
         document.querySelectorAll('[data-stock-group]').forEach(drawHeading);
         const apply = byId('stock-apply-open');
@@ -165,7 +174,7 @@
 
     document.addEventListener('click', event => {
         const step = event.target.closest('[data-stock-step]'), toggle = event.target.closest('[data-stock-toggle]');
-        const header = event.target.closest('[data-stock-sort] button');
+        const header = event.target.closest('[data-stock-sort] button'), fold = event.target.closest('[data-stock-fold]');
         if (step) {
             const key = step.closest('[data-stock-row]').dataset.stockRow;
             pending.set(key, (pending.get(key) || 0) + Number(step.dataset.stockStep));
@@ -173,6 +182,10 @@
         } else if (toggle) {
             const key = toggle.closest('[data-stock-row]').dataset.stockRow;
             if (!collapsed.delete(key)) collapsed.add(key);
+            draw();
+        } else if (fold) {
+            const material = fold.closest('[data-stock-group]').dataset.stockGroup, closed = foldedNow();
+            if (!closed.delete(material)) closed.add(material);
             draw();
         } else if (header) {
             const column = header.parentElement.dataset.stockSort;
@@ -182,13 +195,22 @@
         }
     });
 
-    byId('stock-expand').addEventListener('click', () => { collapsed.clear(); draw(); });
-    byId('stock-collapse').addEventListener('click', () => {
-        productRows().forEach(row => collapsed.add(row.dataset.stockRow));
+    byId('stock-expand').addEventListener('click', () => {
+        [collapsed, folded, foldedHits].forEach(closed => closed.clear());
         draw();
     });
-    byId('stock-search').addEventListener('input', draw);
-    byId('stock-type').addEventListener('input', draw);
+    byId('stock-collapse').addEventListener('click', () => {
+        productRows().forEach(row => {
+            collapsed.add(row.dataset.stockRow);
+            folded.add(row.dataset.material);
+            foldedHits.add(row.dataset.material);
+        });
+        draw();
+    });
+    ['stock-search', 'stock-type'].forEach(id => byId(id).addEventListener('input', () => {
+        foldedHits.clear();
+        draw();
+    }));
     const pageHeader = document.querySelector('.header-sticky');
     if (pageHeader) document.querySelector('.stock-toolbar').style.top = `${pageHeader.offsetHeight}px`;
     sortRows();

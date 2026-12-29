@@ -142,16 +142,59 @@ def test_leaving_warns_only_when_there_are_unsaved_changes(page):
     assert dialogs == ["beforeunload"]
 
 
+def fold(page, material):
+    return page.locator("[data-stock-group]", has_text=material).get_by_role("button")
+
+
 def test_spools_start_expanded(page):
     spools = page.locator(".stock-spools a")
     expect(spools.first).to_be_visible()
     page.get_by_role("button", name="Collapse all").click()
     expect(spools.first).to_be_hidden()
-    row(page, "White").locator("[data-stock-toggle]").click()
-    expect(spools.first).to_be_visible()
-    page.get_by_role("button", name="Collapse all").click()
     page.get_by_role("button", name="Expand all").click()
     expect(spools.first).to_be_visible()
+    row(page, "White").locator("[data-stock-toggle]").click()
+    expect(spools.first).to_be_hidden()
+    expect(row(page, "White")).to_be_visible()
+
+
+def test_a_product_type_folds_away_and_keeps_its_totals(page):
+    expect(fold(page, "ABS")).to_have_attribute("aria-expanded", "true")
+    step(page, "White", "One more")
+    fold(page, "ABS").click()
+    expect(fold(page, "ABS")).to_have_attribute("aria-expanded", "false")
+    expect(row(page, "White")).to_be_hidden()
+    expect(page.locator(".stock-spools a").first).to_be_hidden()
+    expect(row(page, "Black")).to_be_visible()
+    assert headings(page)[0] == ["ABS", "1", "2", "3"]
+    expect(page.locator("#stock-apply-open")).to_have_text("Apply (1)")
+    fold(page, "ABS").click()
+    expect(page.locator(".stock-spools a").first).to_be_visible()
+
+
+def test_collapse_all_leaves_only_the_product_types(page):
+    page.get_by_role("button", name="Collapse all").click()
+    expect(page.locator("[data-stock-row]:visible")).to_have_count(0)
+    assert headings(page) == [["ABS", "0", "2", "2"], ["PLA Basic", "3", "0", "3"]]
+    fold(page, "ABS").click()
+    expect(row(page, "White")).to_be_visible()
+    expect(page.locator(".stock-spools a").first).to_be_hidden()
+
+
+def test_search_finds_products_in_a_folded_type(page):
+    page.get_by_role("button", name="Collapse all").click()
+    page.locator("#stock-search").fill("white")
+    expect(row(page, "White")).to_be_visible()
+    fold(page, "ABS").click()
+    expect(row(page, "White")).to_be_hidden()
+    page.locator("#stock-search").fill("")
+    expect(page.locator("[data-stock-row]:visible")).to_have_count(0)
+
+
+def test_each_level_is_indented_further(page):
+    left = [page.locator(selector).first.bounding_box()["x"] for selector in (
+        "[data-stock-group] .stock-fold-name", "[data-stock-row] .stock-swatch", ".stock-spools a")]
+    assert left[0] < left[1] < left[2]
 
 
 def headings(page) -> list:
