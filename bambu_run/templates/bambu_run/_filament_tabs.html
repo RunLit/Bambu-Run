@@ -1,12 +1,22 @@
-{# Projects that list the bambu_run URLs themselves may not have the Stock page yet: show no tabs then. #}
+{# Projects that list the bambu_run URLs themselves may not have the newer pages yet: show no tabs for those. #}
 {% url 'bambu_run:stock_list' as stock_url %}
-{% if stock_url %}
+{% url 'bambu_run:spotlight' as spotlight_url %}
+{% if stock_url or spotlight_url %}
 <ul class="nav nav-tabs mb-4">
     <li class="nav-item">
         <a class="nav-link {% if active == 'spools' %}active{% endif %}" href="{% url 'bambu_run:filament_list' %}"><i class="bi bi-vinyl me-1"></i> Spools</a>
     </li>
+    {% if stock_url %}
     <li class="nav-item">
         <a class="nav-link {% if active == 'stock' %}active{% endif %}" href="{{ stock_url }}"><i class="bi bi-box-seam me-1"></i> Stock</a>
     </li>
+    {% endif %}
+    {% block spotlight_tab %}
+    {% if spotlight_url %}
+    <li class="nav-item">
+        <a class="nav-link {% if active == 'spotlight' %}active{% endif %}" href="{{ spotlight_url }}"><i class="bi bi-stars me-1"></i> Spotlight</a>
+    </li>
+    {% endif %}
+    {% endblock %}
 </ul>
 {% endif %}

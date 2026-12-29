@@ -1,0 +1,602 @@
+/*
+ * Spotlight: one claim, one big number, one chart per panel.
+ * Every color is a variable, so a project can override them for its own theme.
+ */
+
+.spot {
+    --spot-stage: #fff;
+    --spot-ink: #17171c;
+    --spot-muted: rgba(23, 23, 28, 0.72);
+    --spot-faint: rgba(23, 23, 28, 0.62);
+    --spot-line: rgba(23, 23, 28, 0.12);
+    --spot-track: rgba(23, 23, 28, 0.07);
+    --spot-quiet: rgba(23, 23, 28, 0.2);
+    --spot-glow: 9%;
+    --spot-failed: #dc3c3d;
+    --spot-1: #257de0;
+    --spot-2: #f47230;
+    --spot-3: #00b894;
+    --spot-4: #f2a600;
+    --spot-5: #ee7fac;
+    --accent: #d95b00;
+    --accent2: #c26f00;
+
+    position: relative;
+    overflow: hidden;
+    margin-bottom: 1.5rem;
+    padding: 2rem 2.25rem;
+    border: 1px solid var(--spot-line);
+    border-radius: 1.5rem;
+    background:
+        radial-gradient(60% 80% at 88% 0%, color-mix(in srgb, var(--accent) var(--spot-glow), transparent), transparent 70%),
+        radial-gradient(50% 70% at 4% 100%, color-mix(in srgb, var(--accent2) calc(var(--spot-glow) * 0.6), transparent), transparent 70%),
+        var(--spot-stage);
+    color: var(--spot-ink);
+    scroll-margin-top: 5rem;
+}
+
+.spot [data-accent="amber"], .spot[data-accent="amber"] { --accent: #a86a00; --accent2: #d95b00; }
+.spot [data-accent="coral"], .spot[data-accent="coral"] { --accent: #d93a1f; --accent2: #d4246b; }
+.spot [data-accent="violet"], .spot[data-accent="violet"] { --accent: #6a4ce2; --accent2: #257de0; }
+.spot [data-accent="blue"], .spot[data-accent="blue"] { --accent: #1b6fd0; --accent2: #6a4ce2; }
+.spot [data-accent="teal"], .spot[data-accent="teal"] { --accent: #00857a; --accent2: #1b6fd0; }
+
+[data-coreui-theme="dark"] .spot {
+    --spot-stage: #0b0b10;
+    --spot-ink: #f7f6f2;
+    --spot-muted: rgba(247, 246, 242, 0.72);
+    --spot-faint: rgba(247, 246, 242, 0.55);
+    --spot-line: rgba(255, 255, 255, 0.09);
+    --spot-track: rgba(255, 255, 255, 0.075);
+    --spot-quiet: rgba(255, 255, 255, 0.22);
+    --spot-glow: 20%;
+    --spot-failed: #eb6263;
+    --spot-1: #338ced;
+    --spot-2: #e76624;
+    --spot-3: #00a888;
+    --spot-4: #d28e05;
+    --spot-5: #e24d8b;
+    --accent: #ff8a1f;
+    --accent2: #ffc247;
+}
+
+[data-coreui-theme="dark"] .spot [data-accent="amber"], [data-coreui-theme="dark"] .spot[data-accent="amber"] { --accent: #ffc247; --accent2: #ff7a3c; }
+[data-coreui-theme="dark"] .spot [data-accent="coral"], [data-coreui-theme="dark"] .spot[data-accent="coral"] { --accent: #ff6a4d; --accent2: #ff4d8d; }
+[data-coreui-theme="dark"] .spot [data-accent="violet"], [data-coreui-theme="dark"] .spot[data-accent="violet"] { --accent: #9b7bff; --accent2: #4db5ff; }
+[data-coreui-theme="dark"] .spot [data-accent="blue"], [data-coreui-theme="dark"] .spot[data-accent="blue"] { --accent: #4db5ff; --accent2: #8b6cff; }
+[data-coreui-theme="dark"] .spot [data-accent="teal"], [data-coreui-theme="dark"] .spot[data-accent="teal"] { --accent: #2fe0c0; --accent2: #4db5ff; }
+
+/* ---------- words on the left, chart on the right ---------- */
+
+.spot-grid {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 0.75fr) minmax(0, 1.25fr);
+    align-items: center;
+    gap: 2.5rem;
+}
+
+.spot-kicker {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin-bottom: 0.75rem;
+    color: var(--accent);
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.13em;
+    line-height: 1.35;
+    text-transform: uppercase;
+}
+
+.spot-kicker b {
+    flex: none;
+    padding: 0.15rem 0.5rem;
+    border-radius: 99px;
+    background: var(--accent);
+    color: var(--spot-stage);
+    letter-spacing: 0.02em;
+}
+
+.spot h2 {
+    margin: 0 0 1.4rem;
+    font-size: clamp(1.7rem, 2.5vw, 2.5rem);
+    font-weight: 900;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    text-wrap: balance;
+    overflow-wrap: anywhere;
+}
+
+.spot-mark,
+.spot-number {
+    padding-right: 0.06em; /* or the tight letters cut off the last one */
+    margin-right: -0.06em;
+    background: linear-gradient(100deg, var(--accent), var(--accent2));
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+}
+
+.spot-hero {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 0.5rem 1rem;
+}
+
+.spot-number {
+    font-size: clamp(3.75rem, 6.2vw, 6rem);
+    font-weight: 900;
+    font-variant-numeric: tabular-nums;
+    line-height: 0.88;
+    letter-spacing: -0.055em;
+}
+
+.spot-unit {
+    color: var(--spot-muted);
+    font-size: 1.15rem;
+    font-weight: 700;
+    line-height: 1.2;
+}
+
+.spot-unit small {
+    display: block;
+    margin-top: 0.2rem;
+    color: var(--spot-faint);
+    font-size: 0.75rem;
+    font-weight: 600;
+}
+
+.spot-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1.2rem;
+}
+
+.spot-pills span {
+    padding: 0.35rem 0.8rem;
+    border: 1px solid var(--spot-line);
+    border-radius: 99px;
+    color: var(--spot-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.3;
+}
+
+.spot-pills span:first-child {
+    background: var(--spot-track);
+}
+
+.spot-pills b {
+    color: var(--spot-ink);
+    font-weight: 800;
+}
+
+.spot-note {
+    margin: 1.1rem 0 0;
+    color: var(--spot-faint);
+    font-size: 0.75rem;
+}
+
+.spot-nothing {
+    padding: 3rem 1rem;
+    color: var(--spot-faint);
+    text-align: center;
+}
+
+/* ---------- controls: there, but quiet ---------- */
+
+.spot-tools {
+    position: absolute;
+    top: 0.9rem;
+    right: 1rem;
+    display: flex;
+    align-items: center;
+    gap: 0.1rem;
+    opacity: 0.45;
+    font-size: 0.85rem;
+    transition: opacity 0.2s;
+}
+
+.spot:hover .spot-tools,
+.spot-tools:focus-within {
+    opacity: 1;
+}
+
+.spot-tools > button,
+.spot-tools form > button {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 8px;
+    background: none;
+    color: var(--spot-muted);
+}
+
+.spot-tools > button:hover,
+.spot-tools form > button:hover {
+    background: var(--spot-track);
+    color: var(--spot-ink);
+}
+
+/* While Remove asks, it is the only thing here */
+.spot-tools:has([data-ask-confirm]:not([hidden])) > :not(:last-child) {
+    display: none;
+}
+
+.spot-tools [data-ask-confirm]:not([hidden]) {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    padding: 0.4rem 0.5rem 0.4rem 0.9rem;
+    border-radius: 0.75rem;
+    background: var(--spot-stage);
+    box-shadow: 0 0 0 1px var(--spot-line);
+}
+
+/* ---------- charts ---------- */
+
+/* Leaves room for the controls */
+section.spot .spot-chart {
+    padding-top: 1.25rem;
+}
+
+.spot-canvas {
+    position: relative;
+    height: 270px;
+}
+
+.spot-canvas + .spot-canvas-title {
+    margin-top: 1rem;
+}
+
+.spot-canvas-title {
+    margin-bottom: 0.4rem;
+    color: var(--accent);
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+}
+
+.spot-canvas-title ~ .spot-canvas {
+    height: 170px;
+}
+
+.spot-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.1rem;
+    margin-bottom: 0.9rem;
+    color: var(--spot-muted);
+    font-size: 0.8rem;
+    font-weight: 600;
+}
+
+.spot-legend b {
+    margin-left: 0.3rem;
+    color: var(--spot-ink);
+}
+
+/* A color of filament can be as black or white as the stage, so it always has an edge */
+.spot-dot {
+    display: inline-block;
+    flex: none;
+    width: 0.7rem;
+    height: 0.7rem;
+    margin-right: 0.45rem;
+    border-radius: 0.22rem;
+    background: var(--fill);
+    box-shadow: inset 0 0 0 1px var(--spot-quiet);
+    vertical-align: -0.05em;
+}
+
+.spot-clear {
+    background: repeating-conic-gradient(#bbb 0% 25%, #fff 0% 50%) 0 0 / 8px 8px !important;
+}
+
+.spot-bars {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+}
+
+.spot-bar {
+    display: grid;
+    grid-template-columns: minmax(7rem, 12rem) minmax(0, 1fr) 5.2rem;
+    align-items: center;
+    gap: 1rem;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.spot-name {
+    display: flex;
+    align-items: center;
+    min-width: 0;
+}
+
+.spot-name > :last-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.spot-track {
+    display: flex;
+    gap: 2px;
+    height: 0.8rem;
+    border-radius: 99px;
+    background: var(--spot-track);
+    overflow: hidden;
+}
+
+.spot-fill {
+    flex: none;
+    width: 0;
+    min-width: 4px;
+    border-radius: 99px;
+    background: var(--fill, linear-gradient(90deg, var(--accent), var(--accent2)));
+    box-shadow: inset 0 0 0 1px var(--spot-quiet);
+    transition: width 0.9s cubic-bezier(0.2, 0.75, 0.2, 1);
+}
+
+.spot-drawn .spot-fill {
+    width: var(--size);
+}
+
+.spot-value {
+    font-variant-numeric: tabular-nums;
+    font-weight: 800;
+    text-align: right;
+    white-space: nowrap;
+}
+
+.spot-later > .spot-value {
+    grid-column: -2 / -1;
+}
+
+.spot-later {
+    color: var(--spot-faint);
+    font-weight: 600;
+}
+
+.spot-ring {
+    display: grid;
+    grid-template-columns: minmax(9rem, 15rem) minmax(0, 1fr);
+    align-items: center;
+    gap: 2rem;
+}
+
+.spot-ring svg {
+    width: 100%;
+    transform: rotate(-90deg);
+}
+
+.spot-ring path {
+    fill: none;
+    stroke-width: 17;
+}
+
+.spot-ring .spot-edge {
+    stroke: var(--spot-quiet);
+    stroke-width: 18;
+}
+
+.spot-ring .spot-slice {
+    stroke: var(--fill);
+}
+
+.spot-ring ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.spot-ring li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 3rem;
+    gap: 0.75rem;
+    padding: 0.35rem 0;
+    font-size: 0.9rem;
+    font-weight: 700;
+}
+
+.spot-podium {
+    display: grid;
+    grid-template-columns: 1.15fr 1fr 1fr;
+    gap: 0.9rem;
+    margin-bottom: 1.1rem;
+}
+
+.spot-place {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    min-height: 9.5rem;
+    padding: 1rem;
+    border: 1px solid var(--spot-line);
+    border-top: 4px solid var(--fill, var(--accent));
+    border-radius: 1.1rem;
+    background: linear-gradient(180deg, var(--spot-track), transparent);
+}
+
+.spot-place small {
+    margin-bottom: auto;
+    color: var(--spot-faint);
+    font-weight: 800;
+}
+
+.spot-place strong {
+    overflow: hidden;
+    font-size: 1.05rem;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.spot-place b {
+    font-size: 1.7rem;
+    font-weight: 900;
+    letter-spacing: -0.035em;
+}
+
+.spot-heat {
+    display: grid;
+    grid-template-columns: max-content repeat(var(--columns), minmax(0, 1fr));
+    align-items: center;
+    gap: 3px;
+    color: var(--spot-faint);
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.spot-heat .spot-name {
+    max-width: 9rem;
+    padding-right: 0.6rem;
+}
+
+.spot-heat-hour {
+    white-space: nowrap;
+}
+
+.spot-heat-head {
+    align-self: end;
+    padding-bottom: 0.2rem;
+    line-height: 1.15;
+    text-align: center;
+    overflow-wrap: anywhere;
+}
+
+.spot-cell {
+    display: grid;
+    place-items: center;
+    height: 1.9rem;
+    border-radius: 0.35rem;
+    background: color-mix(in srgb, var(--accent) var(--size), var(--spot-track));
+    color: var(--spot-ink);
+    font-variant-numeric: tabular-nums;
+}
+
+.spot-tip {
+    position: fixed;
+    z-index: 2000;
+    max-width: 16rem;
+    padding: 0.4rem 0.65rem;
+    border-radius: 0.5rem;
+    background: rgba(20, 20, 26, 0.95);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+    color: #fff;
+    font-size: 0.8rem;
+    font-weight: 600;
+    pointer-events: none;
+    transform: translate(-50%, calc(-100% - 10px));
+}
+
+/* ---------- making a chart ---------- */
+
+.spot-starters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-bottom: 1rem;
+}
+
+.spot-fields {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem 1rem;
+    margin-bottom: 1.25rem;
+}
+
+.spot-fields label {
+    color: var(--cui-secondary-color);
+    font-size: 0.8rem;
+}
+
+.spot-fields .form-select,
+.spot-fields .form-control {
+    margin-top: 0.2rem;
+}
+
+.spot-preview {
+    margin: 0;
+    transition: opacity 0.15s;
+}
+
+.spot-preview.spot-waiting {
+    opacity: 0.5;
+}
+
+@media (max-width: 991.98px) {
+    .spot {
+        padding: 1.5rem 1.1rem;
+        border-radius: 1.1rem;
+    }
+
+    .spot-grid {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 1.5rem;
+    }
+
+    .spot-tools {
+        position: static;
+        justify-content: flex-end;
+        margin-top: 0.75rem;
+        opacity: 1;
+    }
+
+    .spot-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 575.98px) {
+    .spot-bar {
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 0.25rem 0.75rem;
+    }
+
+    .spot-bar .spot-track {
+        grid-row: 2;
+        grid-column: 1 / -1;
+    }
+
+    .spot-ring,
+    .spot-podium {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 0.9rem;
+    }
+
+    .spot-ring svg {
+        max-width: 12rem;
+        margin: 0 auto;
+        display: block;
+    }
+
+    .spot-place {
+        min-height: 0;
+    }
+
+    .spot-heat {
+        gap: 1px;
+        font-size: 0.65rem;
+    }
+
+    .spot-cell {
+        border-radius: 0.15rem;
+        font-size: 0.55rem;
+    }
+
+    .spot-heat-hour:nth-child(6n + 5) {
+        visibility: hidden; /* every six hours is all that fits */
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .spot-fill {
+        transition: none;
+    }
+}

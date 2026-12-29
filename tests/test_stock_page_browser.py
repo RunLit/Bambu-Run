@@ -134,13 +134,13 @@ def test_leaving_warns_only_when_there_are_unsaved_changes(page):
 
     page.on("dialog", stay)
     step(page, "Black", "One less")
-    page.get_by_role("link", name="Spools").click()
+    page.locator(".nav-tabs").get_by_role("link", name="Spools").click()
     page.wait_for_timeout(500)
     assert dialogs == ["beforeunload"]
     assert page.url.endswith(reverse("bambu_run:stock_list"))
 
     page.locator("#stock-cancel").click()
-    page.get_by_role("link", name="Spools").click()
+    page.locator(".nav-tabs").get_by_role("link", name="Spools").click()
     page.wait_for_url("**" + reverse("bambu_run:filament_list"))
     assert dialogs == ["beforeunload"]
 

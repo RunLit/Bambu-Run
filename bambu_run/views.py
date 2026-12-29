@@ -8,16 +8,20 @@ from django.urls import reverse, reverse_lazy
 from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.db.models import Case, F, OrderBy, ProtectedError, Q, QuerySet, Sum, Value, When, Window
 from django.db.models.functions import Lag, Lower, NullIf
 from typing import Any, Dict, List, Optional, Tuple
 import json
 import zoneinfo
 
-from . import stock
+from . import spotlight, stock
 from .conf import app_settings
-from .models import Printer, PrinterMetrics, Filament, FilamentColor, FilamentType, FilamentSnapshot, PrintJob, FilamentUsage, Hotend, FilamentStock, StockChange
-from .forms import FilamentForm, FilamentColorForm, FilamentTypeForm, StockAddForm, apply_stock_changes
+from .models import Printer, PrinterMetrics, Filament, FilamentColor, FilamentType, FilamentSnapshot, PrintJob, FilamentUsage, Hotend, FilamentStock, SpotlightChart, StockChange
+from .forms import (
+    FilamentForm, FilamentColorForm, FilamentTypeForm, SpotlightChartForm, StockAddForm, apply_stock_changes,
+)
+from .spotlight_data import FilamentData
 
 # Every field the chart serializers read must be listed here. A field that is
 # accessed but missing triggers a deferred-field load — one extra SELECT per row,
@@ -1069,6 +1073,83 @@ class StockAnswerView(LoginRequiredMixin, View):
         answer = request.POST.get('stock', '')
         stock.answer_question(pk, int(answer) if answer.isdecimal() else None)
         return redirect('bambu_run:stock_list')
+
+
+# ==================== Spotlight Views ====================
+
+class SpotlightView(LoginRequiredMixin, TemplateView):
+    """What the prints and spools tell, one chart at a time. The user picks the charts."""
+
+    template_name = 'bambu_run/spotlight.html'
+
+    def can_edit_spotlight(self) -> bool:
+        """Whether to show the controls. Override it in projects that have read-only users."""
+        return True
+
+    def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        charts = list(SpotlightChart.objects.all())
+        context.update({
+            'bambu_run_base_template': app_settings.BASE_TEMPLATE,
+            'can_edit_spotlight': self.can_edit_spotlight(),
+            'charts': charts,
+            'panels': spotlight.build_panels(charts, timezone.now()),
+            'starters': spotlight.DEFAULT_CHARTS,
+        })
+        return context
+
+
+class SpotlightPreviewView(LoginRequiredMixin, View):
+    """Draw a chart that isn't saved, and tell what else can be chosen."""
+
+    http_method_names = ['get']
+
+    def get(self, request: HttpRequest) -> JsonResponse:
+        options = spotlight.clean_options(request.GET)
+        title = request.GET.get('title', '').strip()
+        return JsonResponse({
+            'options': options,
+            'choices': spotlight.get_choices(options),
+            'panel': spotlight.build_panel(options, FilamentData([options], timezone.now()), title),
+        })
+
+
+class SpotlightSaveView(LoginRequiredMixin, View):
+    """Add a chart, or change one if there is a ``pk``."""
+
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: Optional[int] = None) -> HttpResponse:
+        chart = get_object_or_404(SpotlightChart, pk=pk) if pk else None
+        form = SpotlightChartForm(request.POST, instance=chart)
+        if not form.is_valid():
+            return JsonResponse({'errors': form.errors}, status=400)
+        return redirect(f"{reverse('bambu_run:spotlight')}#spot-{form.save().pk}")
+
+
+class SpotlightMoveView(LoginRequiredMixin, View):
+    """Move a chart one place up or down."""
+
+    http_method_names = ['post']
+
+    @transaction.atomic
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        chart = get_object_or_404(SpotlightChart, pk=pk)
+        charts = list(SpotlightChart.objects.select_for_update())
+        place = charts.index(chart)
+        charts.insert(max(place + (1 if request.POST.get('to') == 'down' else -1), 0), charts.pop(place))
+        for position, moved in enumerate(charts):
+            moved.position = position
+        SpotlightChart.objects.bulk_update(charts, ['position'])
+        return redirect(f"{reverse('bambu_run:spotlight')}#spot-{pk}")
+
+
+class SpotlightRemoveView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        get_object_or_404(SpotlightChart, pk=pk).delete()
+        return redirect('bambu_run:spotlight')
 
 
 # ==================== FilamentColor Views ====================

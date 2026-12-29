@@ -149,23 +149,18 @@ def list_products() -> List[Product]:
     Empty and depleted spools are left out. A product that ran out stays as long as it is in stock with 0 boxes.
     """
     colors = {color_key(color): color for color in FilamentColor.objects.all()}
-    products: Dict[ProductID, Product] = {}
+    products: Dict[str, Product] = {}
     for stock in FilamentStock.objects.select_related("filament_color"):
-        product = _product_of_color(stock.filament_color)
+        product = product_of_color(stock.filament_color)
         product.stock = stock
-        products[_product_id(stock.filament_color)] = product
+        products[product.key] = product
 
     open_spools = Filament.objects.filter(depleted_at=None)
     for spool in open_spools.order_by("remaining_percent", "pk"):
         if spool.percent_left == 0:
             continue
-        color = colors.get(spool_key(spool))
-        product_id = _product_id(color) if color else _make_id(
-            spool.brand, spool.type, spool.sub_type, spool.color, spool.is_transparent)
-        if product_id not in products:
-            products[product_id] = _product_of_color(color) if color else Product(
-                spool.brand, spool.type, spool.sub_type, spool.color, spool.color_hex, spool.is_transparent)
-        product = products[product_id]
+        of_spool = product_of_spool(spool, colors.get(spool_key(spool)))
+        product = products.setdefault(of_spool.key, of_spool)
         product.hex = product.hex or spool.color_hex
         product.spools.append(spool)
 
@@ -173,10 +168,17 @@ def list_products() -> List[Product]:
         product.material.lower(), product.color_name.lower(), product.brand.lower()))
 
 
-def _product_of_color(color: FilamentColor) -> Product:
+def product_of_color(color: FilamentColor) -> Product:
     return Product(
         color.brand, color.filament_type, color.filament_sub_type, color.color_name, color.get_hex_color(),
         color.is_transparent, color)
+
+
+def product_of_spool(spool: Filament, color: Optional[FilamentColor] = None) -> Product:
+    """Name the product of a spool: by its color in the catalogue, or else as it is written on the spool."""
+    if color:
+        return product_of_color(color)
+    return Product(spool.brand, spool.type, spool.sub_type, spool.color, spool.color_hex, spool.is_transparent)
 
 
 @transaction.atomic

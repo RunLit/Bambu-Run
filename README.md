@@ -63,6 +63,7 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
   - [Troubleshooting (Native)](#troubleshooting-native)
 - [Docker Setup](#docker-setup)
 - [Tracking Unopened Spools](#tracking-unopened-spools)
+- [Spotlight](#spotlight)
 - [Batch Importing Filament Colors and Filament Types](#batch-importing-filament-colors-and-filament-types)
 
 ---
@@ -207,6 +208,16 @@ Use **Add Stock** to enter several boxes at once, or a product you have never op
 - **Bambu Lab spools:** the first time the AMS reads a new spool's RFID, one box comes off the count.
 - **Spools without RFID:** press **I opened one** when you open a box.
 - Every change is listed under **Recent changes** and can be undone.
+
+## Spotlight
+
+**Filament Inventory → Spotlight** turns your prints and spools into a few big charts: what to buy next, filament used per month, your colors, when you print, and how often a print fails. Edit, move or remove any of them.
+
+Press **Add Chart** to make your own. Pick what to **show** and **by** what, then the chart type and the period. **Split by** puts several series in one chart (for example one color per type), and **Also show** adds a second chart that shares the same months. The preview changes as you pick.
+
+- **What to buy next** divides what is left of each filament by what you use per week, so you don't have to set a minimum yourself.
+- Grams come from Bambu Cloud. The collector saves them after each print; for older prints, run `.venv/bin/python standalone/manage.py bambu_sync_cloud --limit 100` once.
+- Printers in LAN-only mode have no grams, so only the charts about prints, hours and failures work there.
 
 ## Marking a Spool as Depleted
 

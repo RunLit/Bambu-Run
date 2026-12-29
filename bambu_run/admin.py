@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Printer, PrinterMetrics, Filament, FilamentStock, FilamentType, FilamentSnapshot, StockChange, PrintJob, FilamentUsage, BambuCloudTask, Hotend, HotendSnapshot
+from .models import Printer, PrinterMetrics, Filament, FilamentStock, FilamentType, FilamentSnapshot, StockChange, PrintJob, FilamentUsage, BambuCloudTask, Hotend, HotendSnapshot, SpotlightChart
 
 
 @admin.register(Printer)
@@ -95,6 +95,12 @@ class StockChangeAdmin(admin.ModelAdmin):
     list_display = ('stock', 'change', 'reason', 'status', 'filament', 'created_at')
     list_filter = ('reason', 'status')
     readonly_fields = ('created_at',)
+
+
+@admin.register(SpotlightChart)
+class SpotlightChartAdmin(admin.ModelAdmin):
+    list_display = ('__str__', 'position', 'updated_at')
+    readonly_fields = ('created_at', 'updated_at')
 
 
 @admin.register(FilamentSnapshot)

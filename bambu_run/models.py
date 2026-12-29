@@ -619,6 +619,28 @@ class StockChange(models.Model):
         return f"{self.change:+d} {self.stock or 'unknown product'} ({self.get_reason_display()})"
 
 
+class SpotlightChart(models.Model):
+    """One chart on the Spotlight page"""
+
+    title = models.CharField(
+        max_length=80, blank=True, help_text="Empty to let the numbers write the heading"
+    )
+    options = models.JSONField(default=dict, help_text="What the chart shows, see bambu_run.spotlight")
+    position = models.PositiveIntegerField(default=0, help_text="Place on the page, lowest first")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "infrastructure_spotlight_chart"
+        verbose_name = "Spotlight Chart"
+        verbose_name_plural = "Spotlight Charts"
+        ordering = ['position', 'pk']
+
+    def __str__(self):
+        return self.title or f"{self.options.get('measure')} by {self.options.get('group_by')}"
+
+
 class FilamentSnapshot(models.Model):
     """Links PrinterMetrics to Filament inventory with point-in-time AMS data"""
 

@@ -42,5 +42,5 @@ jobs:
         run: |
           pip install -e ".[dev]" playwright
           playwright install --with-deps chromium
-      - name: Test the Stock page in a browser
-        run: python -m pytest tests/test_stock_page_browser.py
+      - name: Test the pages in a browser
+        run: python -m pytest tests/test_stock_page_browser.py tests/test_spotlight_browser.py

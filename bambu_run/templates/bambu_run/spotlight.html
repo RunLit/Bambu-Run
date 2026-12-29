@@ -1,0 +1,104 @@
+{% extends bambu_run_base_template %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'bambu_run/css/dashboard.css' %}">
+<link rel="stylesheet" href="{% static 'bambu_run/css/spotlight.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col">
+            <h1>Filament Inventory</h1>
+            <p class="text-body-secondary">What your prints and spools tell you. Keep the charts you like, and make your own.</p>
+        </div>
+        {% if can_edit_spotlight %}
+        <div class="col-auto">
+            <button type="button" class="btn btn-primary" data-spot-new>
+                <i class="bi bi-plus-circle"></i> Add Chart
+            </button>
+        </div>
+        {% endif %}
+    </div>
+
+    {% include 'bambu_run/_filament_tabs.html' with active='spotlight' %}
+
+    {% for chart in charts %}
+    <section class="spot" id="spot-{{ chart.pk }}" data-spot="{{ forloop.counter0 }}" data-spot-title="{{ chart.title }}">
+        <div data-spot-body></div>
+        {% if can_edit_spotlight %}
+        <div class="spot-tools">
+            {% if not forloop.first %}
+            <form method="post" action="{% url 'bambu_run:spotlight_move' chart.pk %}">{% csrf_token %}
+                <button type="submit" name="to" value="up" title="Move up" aria-label="Move up"><i class="bi bi-arrow-up"></i></button></form>
+            {% endif %}
+            {% if not forloop.last %}
+            <form method="post" action="{% url 'bambu_run:spotlight_move' chart.pk %}">{% csrf_token %}
+                <button type="submit" name="to" value="down" title="Move down" aria-label="Move down"><i class="bi bi-arrow-down"></i></button></form>
+            {% endif %}
+            <button type="button" data-spot-edit="{% url 'bambu_run:spotlight_edit' chart.pk %}" title="Edit" aria-label="Edit chart"><i class="bi bi-pencil"></i></button>
+            <form method="post" action="{% url 'bambu_run:spotlight_remove' chart.pk %}">{% csrf_token %}
+                <button type="button" data-ask title="Remove" aria-label="Remove chart"><i class="bi bi-x-lg"></i></button>
+                <span data-ask-confirm hidden>
+                    <span class="me-2">Remove this chart?</span>
+                    <button type="submit" class="btn btn-sm btn-danger">Yes, remove</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" data-ask-cancel>Cancel</button>
+                </span>
+            </form>
+        </div>
+        {% endif %}
+    </section>
+    {% empty %}
+    <p class="text-center text-body-secondary py-5">No charts here.{% if can_edit_spotlight %} Press Add Chart to make one, or to bring back the demo charts.{% endif %}</p>
+    {% endfor %}
+    {{ panels|json_script:"spot-panels" }}
+</div>
+
+{% if can_edit_spotlight %}
+<div class="modal fade" id="spot-dialog" tabindex="-1" aria-labelledby="spot-dialog-title" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-lg-down">
+        <form class="modal-content" method="post" id="spot-form" data-add="{% url 'bambu_run:spotlight_add' %}" data-preview="{% url 'bambu_run:spotlight_preview' %}">
+            {% csrf_token %}
+            <div class="modal-header">
+                <h5 class="modal-title" id="spot-dialog-title">Add Chart</h5>
+                <button type="button" class="btn-close" data-coreui-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="spot-starters" id="spot-starters">
+                    <span class="text-body-secondary">Start from</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">What to buy next</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">Month by month</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">Your colors</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">When you print</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary">Failed prints</button>
+                </div>
+                {{ starters|json_script:"spot-starter-options" }}
+                <div class="spot-fields">
+                    <label>Show<select class="form-select" name="measure"></select></label>
+                    <label>By<select class="form-select" name="group_by"></select></label>
+                    <label>Chart<select class="form-select" name="chart"></select></label>
+                    <label>Period<select class="form-select" name="period"></select></label>
+                    <label>Split by<select class="form-select" name="split_by"></select></label>
+                    <label>Also show<select class="form-select" name="also"></select></label>
+                    <label>Only<select class="form-select" name="only"></select></label>
+                    <label class="spot-field-title">Heading<input class="form-control" name="title" maxlength="80" autocomplete="off"></label>
+                </div>
+                <div class="alert alert-danger" id="spot-error" role="alert" hidden></div>
+                <div class="spot spot-preview" id="spot-preview" aria-live="polite"><div data-spot-body></div></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" data-coreui-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="spot-save">Add to page</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0"></script>
+<script src="{% static 'bambu_run/js/data-ask.js' %}"></script>
+<script src="{% static 'bambu_run/js/filament_spotlight.js' %}"></script>
+{% endblock %}

@@ -3,8 +3,10 @@ from typing import Any, Dict, Set
 
 from django import forms
 from django.db import transaction
+from django.db.models import Max
 
-from .models import Filament, FilamentColor, FilamentType, StockChange
+from .models import Filament, FilamentColor, FilamentType, SpotlightChart, StockChange
+from .spotlight import clean_options
 from .stock import Product, add_boxes, change_sealed, color_key, list_products, product_key
 
 
@@ -336,3 +338,22 @@ def _apply_stock_change(product: Product, change: int) -> None:
     if not form.is_valid():
         raise forms.ValidationError([error for errors in form.errors.values() for error in errors])
     form.save()
+
+
+class SpotlightChartForm(forms.ModelForm):
+    """The heading of a Spotlight chart. Its options are not checked here: ``clean_options`` makes them fit."""
+
+    class Meta:
+        model = SpotlightChart
+        fields = ['title']
+
+    def clean_title(self) -> str:
+        return ' '.join(self.cleaned_data['title'].split())
+
+    def save(self, commit: bool = True) -> SpotlightChart:
+        """Save the chart. A new one goes to the end of the page."""
+        self.instance.options = clean_options(self.data)
+        if not self.instance.pk:
+            last = SpotlightChart.objects.aggregate(last=Max('position'))['last']
+            self.instance.position = 0 if last is None else last + 1
+        return super().save(commit)
