@@ -6,9 +6,16 @@
 
 Richer data, powerful customization for your Bambu Lab 3D printer.
 
+<p align="center">
+  <img src="docs/images/spotlight.gif" alt="Spotlight: animated charts of filament used per month, what to buy next, your colors and your biggest projects" width="100%"/>
+  <br/><em>What did you print this year, and what should you buy next? <a href="#spotlight">Spotlight</a> tells you, with charts you can make yourself.</em>
+</p>
+
 Bambu-Run is a self-hosted web dashboard that gives you:
 - Real-time monitoring and logging (temperatures, fan speeds, print progress, and more)
 - Automatic filament inventory tracking and usage monitoring (AMS required)
+- Stock of your unopened boxes, counted down when a new Bambu Lab spool is loaded
+- Charts you can make yourself, from your own prints
 
 All running on hardware you own.
 
@@ -24,28 +31,32 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
 
 <table>
   <tr>
-    <td width="50%">
+    <td width="50%" valign="top">
       <p align="center"><strong>Live Dashboard</strong><br/>Real-time nozzle temps, bed temp, print progress, and chamber light.</p>
       <img src="https://github.com/user-attachments/assets/169ec3e5-62a9-4e96-afed-dc6ac2647aef" alt="Live Dashboard" width="100%"/>
     </td>
-    <td width="50%">
-      <p align="center"><strong>Historical Charts</strong><br/>Filament remaining and nozzle temp over time, per printer.</p>
-      <img src="https://github.com/user-attachments/assets/11913c62-254f-4ba6-8d93-d5c27a9406be" alt="Historical Charts" width="100%"/>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <p align="center"><strong>Filament Inventory</strong><br/>Every spool you own — brand, type, color, remaining %, current tray.</p>
-      <img src="https://github.com/user-attachments/assets/8e472704-a6d8-45e1-93c4-c6f37d0b55a0" alt="Filament Inventory" width="100%"/>
-    </td>
-    <td width="50%">
+    <td width="50%" valign="top">
       <p align="center"><strong>AMS / Filament Slots</strong><br/>What's loaded right now, grouped by AMS unit, with humidity/temp.</p>
       <img src="https://github.com/user-attachments/assets/200ad65f-a716-4a52-98b2-d5f5ce2445b9" alt="AMS / Filament Slots" width="100%"/>
     </td>
   </tr>
   <tr>
-    <td colspan="2">
-      <p align="center"><strong>Hotend Wear Tracking</strong><br/>Used time and wear per hotend slot — handy for multi-nozzle / AMS-fed toolhead setups.</p>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Filament Inventory</strong><br/>Every spool you own: color, type, remaining %, and where it is.</p>
+      <img src="docs/images/filament-inventory.png" alt="Filament Inventory" width="100%"/>
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Stock</strong><br/>Sealed boxes and opened spools, per product.</p>
+      <img src="docs/images/filament-stock.png" alt="Stock" width="100%"/>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Historical Charts</strong><br/>Filament remaining and nozzle temp over time, per printer.</p>
+      <img src="https://github.com/user-attachments/assets/11913c62-254f-4ba6-8d93-d5c27a9406be" alt="Historical Charts" width="100%"/>
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Hotend Wear Tracking</strong><br/>Used time and wear per hotend slot, handy for multi-nozzle setups.</p>
       <img src="https://github.com/user-attachments/assets/defee0da-772c-40c2-8dcf-9d3f230cc5ee" alt="Hotend Wear Tracking" width="100%"/>
     </td>
   </tr>
