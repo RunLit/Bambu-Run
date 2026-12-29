@@ -1,6 +1,11 @@
+{# One number on top of a page. With "filter" it is a link that lists just those spools, and "active" the filter in use. #}
+{% if filter %}
+<a class="card infra-card-{{ color }}" href="?{% if active != filter %}loaded={{ filter }}{% endif %}" {% if active == filter %}aria-current="true"{% endif %} title="{% if active == filter %}Show all spools{% else %}Show only these{% endif %}">
+{% else %}
 <div class="card infra-card-{{ color }}">
+{% endif %}
     <div class="card-body">
         <div class="stat-value">{{ value }}</div>
         <div class="stat-label">{{ label }}</div>
     </div>
-</div>
+{% if filter %}</a>{% else %}</div>{% endif %}

@@ -31,9 +31,15 @@
 
     <!-- Summary Cards -->
     <div class="summary-cards">
+        {% with active=request.GET.loaded kilograms=kilograms_left|floatformat:1 %}
         {% include 'bambu_run/_summary_card.html' with color='info' label='Total Spools' value=total_spools %}
-        {% include 'bambu_run/_summary_card.html' with color='success' label='Loaded in AMS' value=loaded_spools %}
-        {% include 'bambu_run/_summary_card.html' with color='warning' label='Low (<20%)' value=low_filaments %}
+        {% if kilograms_left %}
+        {% include 'bambu_run/_summary_card.html' with color='info' label='Filament Left' value=kilograms|add:' kg' %}
+        {% endif %}
+        {% include 'bambu_run/_summary_card.html' with color='success' label='Loaded in AMS' value=loaded_spools filter='yes' %}
+        {% include 'bambu_run/_summary_card.html' with color='warning' label='Low (<20%)' value=low_filaments filter='low' %}
+        {% include 'bambu_run/_summary_card.html' with color='neutral' label='Empty' value=empty_spools filter='empty' %}
+        {% endwith %}
     </div>
 
     <!-- Filters -->
@@ -57,6 +63,8 @@
                         <option value="">All Spools</option>
                         <option value="yes" {% if request.GET.loaded == 'yes' %}selected{% endif %}>Loaded in AMS</option>
                         <option value="no" {% if request.GET.loaded == 'no' %}selected{% endif %}>Not Loaded</option>
+                        <option value="low" {% if request.GET.loaded == 'low' %}selected{% endif %}>Low (&lt;20%)</option>
+                        <option value="empty" {% if request.GET.loaded == 'empty' %}selected{% endif %}>Empty</option>
                         <option value="depleted" {% if request.GET.loaded == 'depleted' %}selected{% endif %}>Depleted</option>
                     </select>
                 </div>

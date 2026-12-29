@@ -31,6 +31,11 @@
     color: #fff;
 }
 
+.infra-card-neutral {
+    background: var(--cui-secondary-bg);
+    color: var(--cui-body-color);
+}
+
 /* Dark mode adjustments */
 [data-coreui-theme="dark"] .infra-card-warning {
     background: linear-gradient(135deg, #ffb300 0%, #ff8f00 100%);
@@ -153,6 +158,25 @@
     min-width: 170px;
 }
 
+/* Cards that filter the list. The one in use has an outline. */
+.summary-cards a.card,
+.summary-cards button.card {
+    align-items: stretch;
+    padding: 0;
+    text-decoration: none;
+}
+
+.summary-cards a.card:hover,
+.summary-cards button.card:hover {
+    filter: brightness(1.1);
+}
+
+.summary-cards .card[aria-current="true"],
+.summary-cards .card[aria-pressed="true"] {
+    outline: 2px solid var(--cui-body-color);
+    outline-offset: 2px;
+}
+
 .summary-cards .card-body {
     display: flex;
     align-items: baseline;
@@ -172,13 +196,21 @@
 
 @media (max-width: 575.98px) {
     .summary-cards {
-        flex-wrap: nowrap;
         gap: 0.5rem;
     }
 
     .summary-cards .card {
-        flex: 1;
+        flex: 1 1 22%;
         min-width: 0;
+    }
+
+    /* Five cards: three and two */
+    .summary-cards:has(> :nth-child(5)) > .card {
+        flex-basis: 28%;
+    }
+
+    .summary-cards .stat-value {
+        white-space: nowrap;
     }
 
     .summary-cards .card-body {

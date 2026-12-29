@@ -126,6 +126,12 @@ class Product:
         return self.sealed + self.opened
 
     @property
+    def is_running_out(self) -> bool:
+        """Whether no box is left and the opened spools together are low. Unknown amounts don't count as low."""
+        left = [spool.percent_left for spool in self.spools]
+        return not self.sealed and None not in left and sum(left) < Filament.LOW_PERCENT
+
+    @property
     def add_fields(self) -> Dict[str, Any]:
         """What the Add Stock form needs to know about this product, apart from the number of boxes."""
         if self.color:

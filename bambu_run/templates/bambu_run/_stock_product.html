@@ -1,6 +1,6 @@
 {# One product, with its opened spools in the row below. filament_stock.js draws the count, so it can show unsaved changes. #}
 <tr class="stock-product" data-stock-row="{{ product.key }}" data-name="{{ product.name }}" data-type="{{ product.type }}" data-text="{{ product.name }} {{ product.brand }} {{ product.type }}"
-    data-sort-product="{{ product.color_name|lower }}" data-material="{{ product.material|lower }}" data-sealed="{{ product.sealed }}" data-opened="{{ product.opened }}">
+    data-sort-product="{{ product.color_name|lower }}" data-material="{{ product.material|lower }}" data-sealed="{{ product.sealed }}" data-opened="{{ product.opened }}"{% if product.is_running_out %} data-running-out{% endif %}>
     <td class="align-middle">
         {% if product.spools %}
         <button type="button" class="stock-name" data-stock-toggle aria-expanded="true">

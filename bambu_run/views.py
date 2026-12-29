@@ -45,6 +45,8 @@ _MAX_CHART_POINTS = 1440
 _DEFAULT_WINDOW = timedelta(hours=24)
 # Stands for "no earlier reading" where a percentage is compared to the one before it
 _NO_READING = -1000
+PERCENT = 100
+GRAMS_PER_KILOGRAM = 1000
 
 
 def resolve_printer_from_request(pk):
@@ -807,6 +809,10 @@ class FilamentListView(LoginRequiredMixin, ListView):
             queryset = queryset.filter(is_loaded_in_ams=False)
         elif loaded == 'depleted':
             queryset = queryset.filter(depleted_at__isnull=False)
+        elif loaded == 'low':
+            queryset = queryset.filter(Filament.IS_LOW)
+        elif loaded == 'empty':
+            queryset = queryset.filter(Filament.IS_EMPTY)
 
         ams_type = self.request.GET.get('ams_type')
         if ams_type:
@@ -822,6 +828,13 @@ class FilamentListView(LoginRequiredMixin, ListView):
 
         return queryset
 
+    @staticmethod
+    def _get_kilograms_left() -> float:
+        """Add up what is left on all spools in use. A spool without a known weight or percentage adds nothing."""
+        spools = Filament.objects.filter(depleted_at=None, remaining_percent__gt=0)
+        percent_grams = spools.aggregate(total=Sum(F('initial_weight_grams') * F('remaining_percent')))['total'] or 0
+        return percent_grams / PERCENT / GRAMS_PER_KILOGRAM
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['bambu_run_base_template'] = app_settings.BASE_TEMPLATE
@@ -832,7 +845,9 @@ class FilamentListView(LoginRequiredMixin, ListView):
         context['filter_query'] = self._get_filter_query()
         context['total_spools'] = Filament.objects.count()
         context['loaded_spools'] = Filament.objects.filter(is_loaded_in_ams=True).count()
-        context['low_filaments'] = Filament.objects.filter(remaining_percent__lt=20, depleted_at=None).count()
+        context['low_filaments'] = Filament.objects.filter(Filament.IS_LOW).count()
+        context['empty_spools'] = Filament.objects.filter(Filament.IS_EMPTY).count()
+        context['kilograms_left'] = self._get_kilograms_left()
         context['filament_types'] = sorted(
             set(Filament.objects.exclude(type__isnull=True).exclude(type='').values_list('type', flat=True))
         )
@@ -973,6 +988,7 @@ class StockListView(LoginRequiredMixin, TemplateView):
             'columns': self.COLUMNS,
             'total_sealed': sum(product.sealed for product in products),
             'total_opened': sum(product.opened for product in products),
+            'total_running_out': sum(product.is_running_out for product in products),
             'filament_types': sorted({product.type for product in products}),
             'changes': self._get_changes(),
             'questions': self._get_questions(),

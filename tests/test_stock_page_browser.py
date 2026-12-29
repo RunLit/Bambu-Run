@@ -268,3 +268,18 @@ def test_the_usage_chart_keeps_time_to_scale(page, live_server):
     x = page.evaluate("usageChart.update('none'), usageChart.getDatasetMeta(0).data.map(point => point.x)")
     assert len(x) == 4
     assert (x[2] - x[1]) / (x[1] - x[0]) == pytest.approx(8, rel=0.05)
+
+
+def test_the_running_out_card_shows_only_those_products(page):
+    Filament.objects.filter(pk=Filament.objects.last().pk).delete()
+    Filament.objects.update(remaining_percent=5)
+    page.reload()
+    assert sorted(names(page)) == ["Black", "White"]
+    card = page.locator("[data-stock-running-out]")
+    expect(card).to_contain_text("1")
+    card.click()
+    expect(card).to_have_attribute("aria-pressed", "true")
+    expect(row(page, "White")).to_be_visible()
+    expect(row(page, "Black")).to_be_hidden()
+    card.click()
+    expect(row(page, "Black")).to_be_visible()

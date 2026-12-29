@@ -46,7 +46,13 @@
         <div class="summary-cards">
             {% include 'bambu_run/_summary_card.html' with color='info' label='Products' value=products|length %}
             {% include 'bambu_run/_summary_card.html' with color='success' label='Sealed' value=total_sealed %}
-            {% include 'bambu_run/_summary_card.html' with color='warning' label='Opened' value=total_opened %}
+            {% include 'bambu_run/_summary_card.html' with color='info' label='Opened' value=total_opened %}
+            <button type="button" class="card infra-card-warning" data-stock-running-out aria-pressed="false" title="No sealed box, and less than 20% of a spool left">
+                <span class="card-body">
+                    <span class="stat-value">{{ total_running_out }}</span>
+                    <span class="stat-label">Running Out</span>
+                </span>
+            </button>
         </div>
     </div>
 

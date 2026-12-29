@@ -391,6 +391,16 @@ class FilamentColor(models.Model):
 class Filament(models.Model):
     """Master inventory of filament spools owned by user"""
 
+    #: A spool with less than this many percent left is low
+    LOW_PERCENT = 20
+    #: Spools in use that are used up, see ``percent_left``
+    IS_EMPTY = models.Q(depleted_at=None) & (
+        models.Q(remaining_percent=0)
+        | models.Q(remaining_percent__lt=0) & (models.Q(tray_uuid__gt='') | models.Q(tag_uid__gt=''))
+    )
+    #: Spools in use that are low, but not empty
+    IS_LOW = models.Q(depleted_at=None, remaining_percent__gt=0, remaining_percent__lt=LOW_PERCENT)
+
     # Unique identification
     tray_uuid = models.CharField(
         max_length=100, unique=True, null=True, blank=True, db_index=True,

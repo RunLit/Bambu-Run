@@ -9,7 +9,7 @@
     const foldedHits = new Set();  // materials folded while searching: a new search shows all it finds
     const pending = new Map();     // product key -> boxes more or less, not saved yet
     const sort = {column: 'product', descending: false};
-    let busy = false;
+    let busy = false, onlyRunningOut = false;
 
     function showError(box, text) {
         box.textContent = text;
@@ -32,10 +32,11 @@
     }
 
     const searchWords = () => byId('stock-search').value.toLowerCase().split(/\s+/).filter(Boolean);
-    const foldedNow = () => searchWords().length || byId('stock-type').value ? foldedHits : folded;
+    const foldedNow = () => onlyRunningOut || searchWords().length || byId('stock-type').value ? foldedHits : folded;
 
     function isFound(row) {
         const text = row.dataset.text.toLowerCase(), type = byId('stock-type').value;
+        if (onlyRunningOut && !('runningOut' in row.dataset)) return false;
         return (!type || row.dataset.type === type) && searchWords().every(word => text.includes(word));
     }
 
@@ -69,6 +70,7 @@
             drawVisible(row);
         });
         document.querySelectorAll('[data-stock-group]').forEach(drawHeading);
+        document.querySelector('[data-stock-running-out]').setAttribute('aria-pressed', onlyRunningOut);
         const apply = byId('stock-apply-open');
         if (!apply) return;  // read-only page
         apply.disabled = !pending.size;
@@ -182,6 +184,10 @@
         } else if (toggle) {
             const key = toggle.closest('[data-stock-row]').dataset.stockRow;
             if (!collapsed.delete(key)) collapsed.add(key);
+            draw();
+        } else if (event.target.closest('[data-stock-running-out]')) {
+            onlyRunningOut = !onlyRunningOut;
+            foldedHits.clear();
             draw();
         } else if (fold) {
             const material = fold.closest('[data-stock-group]').dataset.stockGroup, closed = foldedNow();
