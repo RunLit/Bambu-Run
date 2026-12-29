@@ -65,9 +65,24 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
 
 ---
 
+## Version History
+
+| Version | Date | What's new |
+|---|---|---|
+| [**0.2.0**](https://github.com/RunLit/Bambu-Run/releases/tag/v0.2.0) | Dec 2026 | **Stock** for your unopened boxes, **Spotlight** charts you can make yourself, sortable spool list, **Deplete** button, current Bambu Lab colors |
+| 0.1.10 to 0.1.15 | Jul to Dec 2026 | Faster dashboard, X2D fixes |
+| 0.1.8 | Jun 2026 | Several printers in one dashboard |
+| 0.1.4 | Mar 2026 | MCP server for AI agents, print history from Bambu Cloud |
+| 0.1.1 | Mar 2026 | Native setup for Raspberry Pi, without Docker |
+
+Updating from an older version? Follow the [0.2.0 update guide](https://github.com/RunLit/Bambu-Run/releases/tag/v0.2.0). All versions are on the [releases page](https://github.com/RunLit/Bambu-Run/releases).
+
+---
+
 ## Table of Contents
 
 - [What It Looks Like](#what-it-looks-like)
+- [Version History](#version-history)
 - [Native Setup (Recommended for Raspberry Pi)](#native-setup-recommended-for-raspberry-pi)
   - [What You'll Need](#what-youll-need)
   - [Clone and run setup.sh](#clone-and-run-setupsh)
