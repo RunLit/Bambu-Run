@@ -26,12 +26,6 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
 
 <table>
   <tr>
-    <td colspan="2">
-      <p align="center"><strong>Spotlight</strong><br/>What did you print this year, and what should you buy next? <a href="#spotlight">Make your own charts</a> from your prints.</p>
-      <img src="docs/images/spotlight.gif" alt="Scrolling through the Spotlight page while its charts draw themselves" width="100%"/>
-    </td>
-  </tr>
-  <tr>
     <td width="50%" valign="top">
       <p align="center"><strong>Live Dashboard</strong><br/>Real-time nozzle temps, bed temp, print progress, and chamber light.</p>
       <img src="https://github.com/user-attachments/assets/169ec3e5-62a9-4e96-afed-dc6ac2647aef" alt="Live Dashboard" width="100%"/>
@@ -61,6 +55,12 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
       <img src="https://github.com/user-attachments/assets/defee0da-772c-40c2-8dcf-9d3f230cc5ee" alt="Hotend Wear Tracking" width="100%"/>
     </td>
   </tr>
+  <tr>
+    <td colspan="2">
+      <p align="center"><strong>Spotlight</strong><br/>What did you print this year, and what should you buy next? <a href="#spotlight">Make your own charts</a> from your prints.</p>
+      <img src="docs/images/spotlight.gif" alt="Scrolling through the Spotlight page while its charts draw themselves" width="100%"/>
+    </td>
+  </tr>
 </table>
 
 ---
@@ -72,6 +72,7 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
   - [What You'll Need](#what-youll-need)
   - [Clone and run setup.sh](#clone-and-run-setupsh)
   - [Managing Bambu-Run](#managing-bambu-run)
+  - [Updating](#updating)
   - [Troubleshooting (Native)](#troubleshooting-native)
 - [Docker Setup](#docker-setup)
 - [Tracking Unopened Spools](#tracking-unopened-spools)
@@ -127,6 +128,20 @@ All commands manage Bambu-Run encapsulated in `./native/bambu-run.sh`. Alternati
 ./native/bambu-run.sh stop      # stop everything
 ./native/bambu-run.sh update    # git pull + pip install + migrate + restart
 ```
+
+### Updating
+
+Your spools, prints and settings are kept. Back up the database first, then update:
+
+```bash
+cd ~/Bambu-Run
+./native/bambu-run.sh stop
+cp data/db.sqlite3 ~/bambu-run-backup.sqlite3
+./native/bambu-run.sh start
+./native/bambu-run.sh update
+```
+
+Coming from 0.1.x? The [0.2.0 release notes](https://github.com/RunLit/Bambu-Run/releases/tag/v0.2.0) have a few extra steps to do once.
 
 ### Troubleshooting (Native)
 
