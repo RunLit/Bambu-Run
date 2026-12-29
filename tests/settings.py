@@ -36,6 +36,7 @@ DATABASES = {
 }
 
 USE_TZ = True
+TIME_ZONE = "UTC"  # same as the app's default, or "today" differs between them for part of the day
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 ROOT_URLCONF = "tests.urls"
