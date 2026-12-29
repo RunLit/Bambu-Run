@@ -12,3 +12,4 @@ Lake Blue	#1F79E5
 Peanut Brown	#875718
 Gray	#ADB1B2
 Dark Gray	#515151
+Red	#BC0900

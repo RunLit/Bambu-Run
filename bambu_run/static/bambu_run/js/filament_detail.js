@@ -51,98 +51,71 @@ if (fullDayCheckbox) {
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
+const HOUR = 60 * 60 * 1000, DAY = 24 * HOUR;
+const TICK_STEPS = [HOUR, 2 * HOUR, 3 * HOUR, 6 * HOUR, 12 * HOUR, DAY, 3 * DAY, 7 * DAY, 14 * DAY, 30 * DAY, 90 * DAY];
+const MAX_TICKS = 12;
+const MAX_SEPARATOR_DAYS = 7;
+
 /**
- * Build date-separator annotations from "YYYY-MM-DD HH:MM" timestamp strings.
- * Places a vertical dotted line at each day boundary, label at the bottom.
+ * The server sends "YYYY-MM-DD HH:MM" in the time zone of the printer. Read and write it as if it were UTC, so the
+ * chart shows exactly that, whatever the time zone of the browser.
  */
-function buildFilamentDateSeparators(timestamps) {
+const toTime = text => Date.parse(text.replace(' ', 'T') + 'Z');
+
+function formatTime(time, options) {
+    return new Date(time).toLocaleString('en-US', {timeZone: 'UTC', ...options});
+}
+const formatDay   = time => formatTime(time, {month: 'short', day: 'numeric'});
+const formatClock = time => formatTime(time, {hour: '2-digit', minute: '2-digit', hourCycle: 'h23'});
+
+/** A dotted line with the date at each midnight. Longer periods have dates on the axis instead. */
+function buildFilamentDateSeparators(first, last) {
     const annotations = {};
-    if (!timestamps || timestamps.length < 2) return annotations;
-    let count = 0;
-    for (let i = 1; i < timestamps.length; i++) {
-        const prevDate = timestamps[i - 1].split(' ')[0];
-        const currDate = timestamps[i].split(' ')[0];
-        if (currDate !== prevDate) {
-            const d     = new Date(currDate + 'T00:00:00');
-            const label = d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-            annotations['dateSep_' + count] = {
-                type:       'line',
-                scaleID:    'x',
-                value:      i,
-                borderColor: 'rgba(128, 128, 128, 0.45)',
-                borderWidth: 1,
-                borderDash:  [4, 4],
-                drawTime:   'beforeDatasetsDraw',
-                label: {
-                    display:         true,
-                    content:         label,
-                    position:        'end',
-                    backgroundColor: 'rgba(100, 100, 100, 0.65)',
-                    color:           '#fff',
-                    font:            { size: 9 },
-                    padding:         { x: 4, y: 2 }
-                }
-            };
-            count++;
-        }
+    if (last - first > MAX_SEPARATOR_DAYS * DAY) return annotations;
+    for (let day = Math.floor(first / DAY) * DAY + DAY; day <= last; day += DAY) {
+        annotations['dateSep_' + day] = {
+            type:        'line',
+            scaleID:     'x',
+            value:       day,
+            borderColor: 'rgba(128, 128, 128, 0.45)',
+            borderWidth: 1,
+            borderDash:  [4, 4],
+            drawTime:    'beforeDatasetsDraw',
+            label: {
+                display:         true,
+                content:         formatDay(day),
+                position:        'end',
+                backgroundColor: 'rgba(100, 100, 100, 0.65)',
+                color:           '#fff',
+                font:            { size: 9 },
+                padding:         { x: 4, y: 2 }
+            }
+        };
     }
     return annotations;
 }
 
-/**
- * Build x-axis tick options that adapt to the date span.
- *
- * autoSkip: true — Chart.js selects evenly-spaced tick positions.
- * maxTicksLimit  — caps how many ticks are drawn.
- * callback       — formats the label at each chosen tick position.
- *
- * ≤1 day  : up to 12 ticks, show "HH:MM"
- * 2–7 days: up to dayCount×4 ticks (≤28), show "Feb 22 06:00"
- * >7 days : up to min(dayCount, 20) ticks, show "Feb 22"
- */
-function filamentXAxisTicks(isDarkMode, timestamps) {
-    const tickColor = isDarkMode ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.8)';
-
-    const dayCount = (timestamps && timestamps.length > 0)
-        ? new Set(timestamps.map(t => t.split(' ')[0])).size
-        : 1;
-
-    let maxTicksLimit, formatCb;
-
-    if (dayCount <= 1) {
-        maxTicksLimit = 12;
-        formatCb = function (val) {
-            const label = this.getLabelForValue(val);
-            return label ? label.slice(11, 16) : ''; // "HH:MM"
-        };
-    } else if (dayCount <= 7) {
-        maxTicksLimit = Math.min(dayCount * 4, 28);
-        formatCb = function (val) {
-            const label = this.getLabelForValue(val);
-            if (!label) return '';
-            const datePart = label.split(' ')[0];
-            const timePart = label.length >= 16 ? label.slice(11, 16) : '';
-            const d = new Date(datePart + 'T00:00:00');
-            return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' ' + timePart;
-        };
-    } else {
-        maxTicksLimit = Math.min(dayCount, 20);
-        formatCb = function (val) {
-            const label = this.getLabelForValue(val);
-            if (!label) return '';
-            const datePart = label.split(' ')[0];
-            const d = new Date(datePart + 'T00:00:00');
-            return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-        };
-    }
-
+/** An x axis that is to scale: the points are only the moments when the percentage changed. */
+function filamentXAxis(first, last, tickColor, gridColor) {
+    const step = TICK_STEPS.find(size => (last - first) / size <= MAX_TICKS) || 365 * DAY;
     return {
-        color:         tickColor,
-        autoSkip:      true,
-        maxTicksLimit: maxTicksLimit,
-        maxRotation:   45,
-        minRotation:   0,
-        callback:      formatCb
+        type: 'linear',
+        min:  first,
+        max:  last,
+        // Ticks on whole hours or days, not counted from the first reading
+        afterBuildTicks: axis => {
+            axis.ticks = [];
+            for (let time = Math.ceil(first / step) * step; time <= last; time += step) axis.ticks.push({value: time});
+        },
+        ticks: {
+            color:       tickColor,
+            maxRotation: 45,
+            callback:    time => {
+                if (step >= DAY) return formatDay(time);
+                return last - first <= DAY ? formatClock(time) : `${formatDay(time)} ${formatClock(time)}`;
+            }
+        },
+        grid: { color: gridColor }
     };
 }
 
@@ -157,7 +130,12 @@ function filamentXAxisTicks(isDarkMode, timestamps) {
  *                             When true (explicit Refresh), the current input
  *                             values are sent as-is.
  */
+let latestRequest = 0;
+
 async function fetchFilamentUsageData(sendDates = true) {
+    const request = ++latestRequest;
+    const dateRangeSpan = document.getElementById('filamentDateRange');
+    if (dateRangeSpan) dateRangeSpan.textContent = '(Loading…)';
     const startDate = document.getElementById('filamentStartDate').value;
     const endDate   = document.getElementById('filamentEndDate').value;
     const isFullDay = fullDayCheckbox ? fullDayCheckbox.checked : true;
@@ -175,6 +153,8 @@ async function fetchFilamentUsageData(sendDates = true) {
     try {
         const response = await fetch(FILAMENT_USAGE_API_URL + '?' + params.toString());
         const data     = await response.json();
+        if (request !== latestRequest) return;  // a newer one is on its way
+        if (!response.ok) throw new Error(data.error);
 
         // If the backend used the fallback window, sync the date inputs so the
         // user can see and extend the range from that starting point.
@@ -188,7 +168,6 @@ async function fetchFilamentUsageData(sendDates = true) {
         }
 
         // Update date-range label
-        const dateRangeSpan = document.getElementById('filamentDateRange');
         if (dateRangeSpan) {
             if (data.fallback_used) {
                 dateRangeSpan.textContent = '(Last available data — 24h window)';
@@ -202,27 +181,29 @@ async function fetchFilamentUsageData(sendDates = true) {
         const isDarkMode  = document.documentElement.getAttribute('data-coreui-theme') === 'dark';
         const tickColor   = isDarkMode ? 'rgba(255,255,255,0.8)' : 'rgba(0,0,0,0.8)';
         const gridColor   = isDarkMode ? 'rgba(255,255,255,0.1)' : 'rgba(0,0,0,0.1)';
-        const sepAnnotations = buildFilamentDateSeparators(data.timestamps);
-        const xTicks      = filamentXAxisTicks(isDarkMode, data.timestamps);
+        const points = data.timestamps.map((text, i) => ({x: toTime(text), y: data.remaining[i]}));
+        const now    = Date.now();
+        const first  = points.length ? points[0].x : now - DAY;
+        const last   = points.length ? Math.max(points[points.length - 1].x, first + HOUR) : now;
+        const sepAnnotations = buildFilamentDateSeparators(first, last);
+        const xAxis  = filamentXAxis(first, last, tickColor, gridColor);
 
         if (usageChart) {
-            usageChart.data.labels                                  = data.timestamps;
-            usageChart.data.datasets[0].data                       = data.remaining;
-            usageChart.options.plugins.annotation.annotations      = sepAnnotations;
-            usageChart.options.scales.x.ticks                      = xTicks;
+            usageChart.data.datasets[0].data                  = points;
+            usageChart.options.plugins.annotation.annotations = sepAnnotations;
+            usageChart.options.scales.x                       = xAxis;
             usageChart.update();
         } else {
             const ctx = document.getElementById('usageChart').getContext('2d');
             usageChart = new Chart(ctx, {
                 type: 'line',
                 data: {
-                    labels: data.timestamps,
                     datasets: [{
                         label:           'Remaining %',
-                        data:            data.remaining,
+                        data:            points,
                         borderColor:     'rgb(75, 192, 192)',
                         backgroundColor: 'rgba(75, 192, 192, 0.1)',
-                        tension:         0.3,
+                        stepped:         true,
                         fill:            true,
                         pointRadius:     0,
                         pointHoverRadius: 3,
@@ -241,6 +222,7 @@ async function fetchFilamentUsageData(sendDates = true) {
                         },
                         tooltip: {
                             callbacks: {
+                                title: items => items.length ? `${formatDay(items[0].parsed.x)} ${formatClock(items[0].parsed.x)}` : '',
                                 label: function (ctx) {
                                     return 'Remaining: ' + ctx.parsed.y + '%';
                                 }
@@ -248,10 +230,7 @@ async function fetchFilamentUsageData(sendDates = true) {
                         }
                     },
                     scales: {
-                        x: {
-                            ticks: xTicks,
-                            grid:  { color: gridColor }
-                        },
+                        x: xAxis,
                         y: {
                             beginAtZero: true,
                             max: 100,
@@ -267,6 +246,7 @@ async function fetchFilamentUsageData(sendDates = true) {
         }
     } catch (error) {
         console.error('Error fetching filament usage data:', error);
+        if (dateRangeSpan && request === latestRequest) dateRangeSpan.textContent = '(Could not load, try Refresh)';
     }
 }
 

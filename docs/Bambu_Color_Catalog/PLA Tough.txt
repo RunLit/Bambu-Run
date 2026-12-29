@@ -1,0 +1,11 @@
+Orange	#FF7F41
+Light Blue	#0085AD
+Lavender Blue	#6667AB
+Gray	#515A6C
+Silver	#898D8D
+Pine Green	#00482B
+Black	#25282A
+Vermilion Red	#DD3C22
+White	#F9F7F4
+Yellow	#FEDB00
+Vermilion Red	#C00D1E

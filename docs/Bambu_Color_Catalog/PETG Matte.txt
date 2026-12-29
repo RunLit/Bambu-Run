@@ -1,0 +1,17 @@
+White	#FFFFFF
+Black	#000000
+Lime	#C0DF16
+Gray	#7F7E83
+Pink	#FABBCB
+Baby Blue	#B9D9EB
+Rose Beige	#F0BDA5
+Violet	#A7A4E0
+Avocado Green	#BCE194
+Yellow	#FFD100
+Dark Blue	#003087
+Cyan	#00A9E0
+Red	#D6001C
+Orange	#FF671F
+Turquoise	#00C7B1
+Hot Pink	#EF4A81
+Caramel	#BF9474

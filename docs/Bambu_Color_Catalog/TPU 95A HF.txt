@@ -1,0 +1,6 @@
+Blue	#0072CE
+Gray	#898D8D
+Black	#101820
+Red	#C8102E
+White	#FFFFFF
+Yellow	#F3E600

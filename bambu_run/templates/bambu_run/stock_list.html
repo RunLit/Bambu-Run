@@ -1,0 +1,225 @@
+{% extends bambu_run_base_template %}
+{% load static %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'bambu_run/css/dashboard.css' %}">
+{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col">
+            <h1>Filament Inventory</h1>
+            <p class="text-body-secondary">What you own, per product. {{ default_brand }} boxes come off by themselves when the AMS sees a new spool.</p>
+        </div>
+        {% if can_edit_stock %}
+        <div class="col-auto">
+            <button type="button" class="btn btn-primary" data-coreui-toggle="modal" data-coreui-target="#stock-add">
+                <i class="bi bi-plus-circle"></i> Add Stock
+            </button>
+        </div>
+        {% endif %}
+    </div>
+
+    {% include 'bambu_run/_filament_tabs.html' with active='stock' %}
+
+    <div class="alert alert-danger" id="stock-error" role="alert" hidden></div>
+
+    <div id="stock-summary" data-stock-live>
+        {% if can_edit_stock %}
+        {% for question in questions %}
+        <div class="alert alert-info d-flex flex-wrap align-items-center gap-2">
+            <span class="stock-swatch" style="background-color: {{ question.filament.color_hex|default:'#999' }}"></span>
+            <span class="me-auto">New {{ question.filament.sub_type|default:question.filament.type }} spool in the AMS, in a color that isn't in your list. Which box did it come from?</span>
+            {% for option in question.options %}
+            <form method="post" action="{% url 'bambu_run:stock_answer' question.pk %}" data-stock-form>
+                {% csrf_token %}<input type="hidden" name="stock" value="{{ option.pk }}">
+                <button type="submit" class="btn btn-sm btn-primary">{{ option.name }}</button>
+            </form>
+            {% endfor %}
+            <form method="post" action="{% url 'bambu_run:stock_answer' question.pk %}" data-stock-form>
+                {% csrf_token %}<button type="submit" class="btn btn-sm btn-outline-secondary">None of these</button>
+            </form>
+        </div>
+        {% endfor %}
+        {% endif %}
+        <div class="summary-cards">
+            {% include 'bambu_run/_summary_card.html' with color='info' label='Products' value=products|length %}
+            {% include 'bambu_run/_summary_card.html' with color='success' label='Sealed' value=total_sealed %}
+            {% include 'bambu_run/_summary_card.html' with color='info' label='Opened' value=total_opened %}
+            <button type="button" class="card infra-card-warning" data-stock-running-out aria-pressed="false" title="No sealed box, and less than 20% of a spool left">
+                <span class="card-body">
+                    <span class="stat-value">{{ total_running_out }}</span>
+                    <span class="stat-label">Running Out</span>
+                </span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Filters, and saving -->
+    <div class="card mb-4 stock-toolbar">
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3">
+                    <input type="search" id="stock-search" class="form-control" placeholder="Search..." aria-label="Search stock">
+                </div>
+                <div class="col-md-2">
+                    <select id="stock-type" class="form-select" aria-label="Type">
+                        <option value="">All Types</option>
+                        {% for type in filament_types %}<option>{{ type }}</option>{% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-auto">
+                    <button type="button" class="btn btn-outline-secondary" id="stock-expand">Expand all</button>
+                    <button type="button" class="btn btn-outline-secondary" id="stock-collapse">Collapse all</button>
+                </div>
+                {% if can_edit_stock %}
+                <div class="col-md-auto ms-md-auto">
+                    <button type="button" class="btn btn-outline-secondary" id="stock-cancel" hidden>Cancel</button>
+                    <button type="button" class="btn btn-primary" id="stock-apply-open" data-coreui-toggle="modal" data-coreui-target="#stock-apply" disabled>Apply</button>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-4">
+        <div class="card-body">
+            <div class="table-responsive">
+                <table class="table table-hover table-sm text-nowrap stock-table">
+                    <thead>
+                        <tr>
+                            {% for name, label in columns %}
+                            <th class="align-middle" data-stock-sort="{{ name }}"><button type="button">{{ label }}<i class="bi bi-chevron-expand opacity-50 small ms-1"></i></button></th>
+                            {% endfor %}
+                        </tr>
+                    </thead>
+                    <tbody id="stock-rows" data-stock-live>
+                        {% for product in products %}
+                        {% ifchanged product.material|lower %}
+                        <tr class="stock-material" data-stock-group="{{ product.material|lower }}">
+                            <th scope="rowgroup">
+                                <button type="button" class="stock-name" data-stock-fold aria-expanded="true">
+                                    <i class="bi bi-chevron-right"></i>
+                                    <span class="stock-fold-name">{{ product.material }}</span>
+                                </button>
+                            </th>
+                            <td><span class="stock-stepper"><span data-stock-sum="sealed"></span></span></td>
+                            <td data-stock-sum="opened"></td>
+                            <td data-stock-sum="total"></td>
+                        </tr>
+                        {% endifchanged %}
+                        {% include 'bambu_run/_stock_product.html' %}
+                        {% empty %}
+                        <tr><td colspan="4" class="text-center text-muted">Nothing here yet.{% if can_edit_stock %} Use Add Stock to enter the sealed boxes you have.{% endif %}</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <div id="stock-extra" data-stock-live>
+        {% if changes %}
+        <details class="card mb-4" id="stock-changes">
+            <summary class="card-body">Recent changes</summary>
+            <ul class="list-group list-group-flush">
+                {% for change in changes %}
+                <li class="list-group-item d-flex flex-wrap align-items-center gap-3">
+                    <span class="badge {% if change.change > 0 %}bg-success{% else %}bg-secondary{% endif %}">{% if change.change > 0 %}+{% endif %}{{ change.change }}</span>
+                    <span {% if change.status == 'undone' %}class="text-decoration-line-through text-body-secondary"{% endif %}>{{ change.name }}</span>
+                    <span class="text-body-secondary">{{ change.get_reason_display }}{% if change.reason == 'ams' and change.filament.tray_uuid %}, RFID {{ change.filament.tray_uuid|slice:":8" }}...{% endif %}</span>
+                    <span class="text-body-secondary ms-auto">{{ change.created_at|timesince }} ago</span>
+                    {% if change.status == 'undone' %}
+                    <span class="text-body-secondary">Undone</span>
+                    {% elif can_edit_stock %}
+                    <form method="post" action="{% url 'bambu_run:stock_undo' change.pk %}" data-stock-form>
+                        {% csrf_token %}
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-ask>Undo</button>
+                        <span data-ask-confirm hidden>
+                            <span class="me-2">Undo this change?</span>
+                            <button type="submit" class="btn btn-sm btn-danger">Yes, undo</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary" data-ask-cancel>Cancel</button>
+                        </span>
+                    </form>
+                    {% endif %}
+                </li>
+                {% endfor %}
+            </ul>
+        </details>
+        {% endif %}
+        {{ product_options|json_script:"stock-products" }}
+    </div>
+</div>
+
+{% if can_edit_stock %}
+<div class="modal fade" id="stock-apply" tabindex="-1" aria-labelledby="stock-apply-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <form class="modal-content" method="post" action="{% url 'bambu_run:stock_apply' %}" id="stock-apply-form">
+            {% csrf_token %}
+            <div class="modal-body">
+                <h5 class="modal-title mb-3" id="stock-apply-title">Apply these changes?</h5>
+                <ul class="list-unstyled mb-0" id="stock-apply-list"></ul>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-outline-secondary" data-coreui-dismiss="modal">Go back</button>
+                <button type="submit" class="btn btn-primary">Apply</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<div class="modal fade" id="stock-add" tabindex="-1" aria-labelledby="stock-add-title" aria-hidden="true">
+    <div class="modal-dialog">
+        <form class="modal-content" method="post" action="{% url 'bambu_run:stock_add' %}" id="stock-add-form" data-default-brand="{{ default_brand }}">
+            {% csrf_token %}
+            <input type="hidden" name="filament_color">
+            <div class="modal-header">
+                <h5 class="modal-title" id="stock-add-title">Add Stock</h5>
+                <button type="button" class="btn-close" data-coreui-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-danger" id="stock-add-error" role="alert" hidden></div>
+                <div id="stock-find">
+                    <label class="form-label" for="stock-find-text">Product</label>
+                    <input type="text" class="form-control" id="stock-find-text" autocomplete="off" placeholder="Search, e.g. black pla">
+                    <div class="list-group mt-2 mb-3 stock-options" id="stock-options"></div>
+                </div>
+                <fieldset id="stock-new" class="border rounded p-3 mb-3" hidden disabled>
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <strong>New product</strong>
+                        <button type="button" class="btn btn-sm btn-link" id="stock-back">Back to search</button>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6"><label class="form-label" for="stock-brand">Brand</label>
+                            <input class="form-control" id="stock-brand" name="brand" list="stock-brands" maxlength="100" required>
+                            <datalist id="stock-brands">{% for brand in existing_brands %}<option value="{{ brand }}"></option>{% endfor %}</datalist></div>
+                        <div class="col-6"><label class="form-label" for="stock-new-type">Type</label>
+                            <input class="form-control" id="stock-new-type" name="type" list="stock-types" maxlength="50" placeholder="e.g. PLA" required>
+                            <datalist id="stock-types">{% for type in existing_types %}<option value="{{ type }}"></option>{% endfor %}</datalist></div>
+                        <div class="col-6"><label class="form-label" for="stock-sub-type">Sub type (optional)</label>
+                            <input class="form-control" id="stock-sub-type" name="sub_type" maxlength="100" placeholder="e.g. PLA Silk"></div>
+                        <div class="col-6"><label class="form-label" for="stock-color-name">Color name</label>
+                            <div class="input-group">
+                                <input class="form-control" id="stock-color-name" name="color_name" maxlength="100" required>
+                                <input type="color" class="form-control form-control-color" name="color_hex" value="#7B3FA0" aria-label="Color">
+                            </div></div>
+                    </div>
+                </fieldset>
+                <label class="form-label" for="stock-boxes">Sealed boxes to add</label>
+                <input type="number" class="form-control" id="stock-boxes" name="boxes" min="1" max="999" value="1" required>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-coreui-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-primary" id="stock-save" disabled>Add to stock</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'bambu_run/js/data-ask.js' %}"></script>
+<script src="{% static 'bambu_run/js/filament_stock.js' %}"></script>
+{% endblock %}

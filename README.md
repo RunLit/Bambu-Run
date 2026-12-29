@@ -9,6 +9,8 @@ Richer data, powerful customization for your Bambu Lab 3D printer.
 Bambu-Run is a self-hosted web dashboard that gives you:
 - Real-time monitoring and logging (temperatures, fan speeds, print progress, and more)
 - Automatic filament inventory tracking and usage monitoring (AMS required)
+- Stock of your unopened boxes, counted down when a new Bambu Lab spool is loaded
+- Charts you can make yourself, from your own prints
 
 All running on hardware you own.
 
@@ -24,44 +26,72 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
 
 <table>
   <tr>
-    <td width="50%">
+    <td width="50%" valign="top">
       <p align="center"><strong>Live Dashboard</strong><br/>Real-time nozzle temps, bed temp, print progress, and chamber light.</p>
       <img src="https://github.com/user-attachments/assets/169ec3e5-62a9-4e96-afed-dc6ac2647aef" alt="Live Dashboard" width="100%"/>
     </td>
-    <td width="50%">
-      <p align="center"><strong>Historical Charts</strong><br/>Filament remaining and nozzle temp over time, per printer.</p>
-      <img src="https://github.com/user-attachments/assets/11913c62-254f-4ba6-8d93-d5c27a9406be" alt="Historical Charts" width="100%"/>
-    </td>
-  </tr>
-  <tr>
-    <td width="50%">
-      <p align="center"><strong>Filament Inventory</strong><br/>Every spool you own — brand, type, color, remaining %, current tray.</p>
-      <img src="https://github.com/user-attachments/assets/8e472704-a6d8-45e1-93c4-c6f37d0b55a0" alt="Filament Inventory" width="100%"/>
-    </td>
-    <td width="50%">
+    <td width="50%" valign="top">
       <p align="center"><strong>AMS / Filament Slots</strong><br/>What's loaded right now, grouped by AMS unit, with humidity/temp.</p>
       <img src="https://github.com/user-attachments/assets/200ad65f-a716-4a52-98b2-d5f5ce2445b9" alt="AMS / Filament Slots" width="100%"/>
     </td>
   </tr>
   <tr>
-    <td colspan="2">
-      <p align="center"><strong>Hotend Wear Tracking</strong><br/>Used time and wear per hotend slot — handy for multi-nozzle / AMS-fed toolhead setups.</p>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Filament Inventory</strong><br/>Every spool you own: color, type, remaining %, and where it is.</p>
+      <img src="docs/images/filament-inventory.png" alt="Filament Inventory" width="100%"/>
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Stock</strong><br/>Sealed boxes and opened spools, per product.</p>
+      <img src="docs/images/filament-stock.png" alt="Stock" width="100%"/>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Historical Charts</strong><br/>Filament remaining and nozzle temp over time, per printer.</p>
+      <img src="https://github.com/user-attachments/assets/11913c62-254f-4ba6-8d93-d5c27a9406be" alt="Historical Charts" width="100%"/>
+    </td>
+    <td width="50%" valign="top">
+      <p align="center"><strong>Hotend Wear Tracking</strong><br/>Used time and wear per hotend slot, handy for multi-nozzle setups.</p>
       <img src="https://github.com/user-attachments/assets/defee0da-772c-40c2-8dcf-9d3f230cc5ee" alt="Hotend Wear Tracking" width="100%"/>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2">
+      <p align="center"><strong>Spotlight</strong><br/>What did you print this year, and what should you buy next? <a href="#spotlight">Make your own charts</a> from your prints.</p>
+      <img src="docs/images/spotlight.gif" alt="Scrolling through the Spotlight page while its charts draw themselves" width="100%"/>
     </td>
   </tr>
 </table>
 
 ---
 
+## Version History
+
+| Version | Date | What's new |
+|---|---|---|
+| [**0.2.0**](https://github.com/RunLit/Bambu-Run/releases/tag/v0.2.0) | Dec 2026 | **Stock** for your unopened boxes, **Spotlight** charts you can make yourself, sortable spool list, **Deplete** button, current Bambu Lab colors |
+| 0.1.10 to 0.1.15 | Jul to Dec 2026 | Faster dashboard, X2D fixes |
+| 0.1.8 | Jun 2026 | Several printers in one dashboard |
+| 0.1.4 | Mar 2026 | MCP server for AI agents, print history from Bambu Cloud |
+| 0.1.1 | Mar 2026 | Native setup for Raspberry Pi, without Docker |
+
+Updating from an older version? Follow the [0.2.0 update guide](https://github.com/RunLit/Bambu-Run/releases/tag/v0.2.0). All versions are on the [releases page](https://github.com/RunLit/Bambu-Run/releases).
+
+---
+
 ## Table of Contents
 
 - [What It Looks Like](#what-it-looks-like)
+- [Version History](#version-history)
 - [Native Setup (Recommended for Raspberry Pi)](#native-setup-recommended-for-raspberry-pi)
   - [What You'll Need](#what-youll-need)
   - [Clone and run setup.sh](#clone-and-run-setupsh)
   - [Managing Bambu-Run](#managing-bambu-run)
+  - [Updating](#updating)
   - [Troubleshooting (Native)](#troubleshooting-native)
 - [Docker Setup](#docker-setup)
+- [Tracking Unopened Spools](#tracking-unopened-spools)
+- [Spotlight](#spotlight)
 - [Batch Importing Filament Colors and Filament Types](#batch-importing-filament-colors-and-filament-types)
 
 ---
@@ -113,6 +143,20 @@ All commands manage Bambu-Run encapsulated in `./native/bambu-run.sh`. Alternati
 ./native/bambu-run.sh stop      # stop everything
 ./native/bambu-run.sh update    # git pull + pip install + migrate + restart
 ```
+
+### Updating
+
+Your spools, prints and settings are kept. Back up the database first, then update:
+
+```bash
+cd ~/Bambu-Run
+./native/bambu-run.sh stop
+cp data/db.sqlite3 ~/bambu-run-backup.sqlite3
+./native/bambu-run.sh start
+./native/bambu-run.sh update
+```
+
+Coming from 0.1.x? The [0.2.0 release notes](https://github.com/RunLit/Bambu-Run/releases/tag/v0.2.0) have a few extra steps to do once.
 
 ### Troubleshooting (Native)
 
@@ -197,9 +241,33 @@ git pull && docker compose up -d --build        # update
 
 ---
 
+## Tracking Unopened Spools
+
+**Filament Inventory → Stock** lists every product you own, with its sealed boxes and opened spools. Click a product to see its spools, and use **−** and **+** to change the sealed boxes. Nothing is saved until you press **Apply** and confirm the list of changes.
+
+Use **Add Stock** to enter several boxes at once, or a product you have never opened. If a product isn't in the list, you can create it in the same window.
+
+- **Bambu Lab spools:** the first time the AMS reads a new spool's RFID, one box comes off the count.
+- **Spools without RFID:** press **I opened one** when you open a box.
+- Every change is listed under **Recent changes** and can be undone.
+
+## Spotlight
+
+**Filament Inventory → Spotlight** turns your prints and spools into a few big charts: what to buy next, filament used per month, your colors, when you print, and how often a print fails. Edit, move or remove any of them.
+
+Press **Add Chart** to make your own. Pick what to **show** and **by** what, then the chart type and the period. **Split by** puts several series in one chart (for example one color per type), and **Also show** adds a second chart that shares the same months. The preview changes as you pick.
+
+- **What to buy next** divides what is left of each filament by what you use per week, so you don't have to set a minimum yourself.
+- Grams come from Bambu Cloud. The collector saves them after each print; for older prints, run `.venv/bin/python standalone/manage.py bambu_sync_cloud --limit 100` once.
+- Printers in LAN-only mode have no grams, so only the charts about prints, hours and failures work there.
+
+## Marking a Spool as Depleted
+
+The printer can still report some filament on a spool that is empty. Press **Deplete** next to the spool in **Filament Inventory** to mark it yourself. The spool stays in the list, but no longer counts as low or opened, and new prints don't clear the mark. Press **Undo** to take it back, with the amount the printer reported.
+
 ## Batch Importing Filament Colors and Filament Types
 
-Bambu-Run ships with a full Bambu Lab color catalog under `docs/Bambu_Color_Catalog/` (one `.txt` file per filament sub-type, e.g. `PLA Basic.txt`, `PETG HF.txt`). Importing these populates the **Filament Colors** database so the dashboard shows proper color names instead of raw hex codes.
+Bambu-Run ships with a full Bambu Lab color catalog under `docs/Bambu_Color_Catalog/` (one `.txt` file per filament sub-type, e.g. `PLA Basic.txt`, `PETG HF.txt`). Importing these populates the **Filament Colors** database so the dashboard shows proper color names instead of raw hex codes. Spools that already show a hex code get their name too, and `./native/bambu-run.sh update` imports new colors for you. Some colors are listed twice, because the RFID tag carries another code than Bambu Lab's own list.
 
 ### Adding your own colors
 

@@ -1,0 +1,7 @@
+Blue	#5898DD
+Gray	#939393
+Neon Green	#90FF1A
+Black	#000000
+Red	#ED0000
+White	#FFFFFF
+Yellow	#F9EF41

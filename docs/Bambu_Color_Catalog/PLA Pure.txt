@@ -1,0 +1,5 @@
+Pure White	#FFFFFF
+Absolute Black	#000000
+Milky Pink	#F7CED7
+Baby Blue	#A4DBE8
+Apricot	#FFB673

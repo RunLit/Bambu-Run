@@ -6,6 +6,7 @@ INSTALLED_APPS = [
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",
+    "django.contrib.staticfiles",
     "bambu_run",
 ]
 
@@ -35,6 +36,8 @@ DATABASES = {
 }
 
 USE_TZ = True
+TIME_ZONE = "UTC"  # same as the app's default, or "today" differs between them for part of the day
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 ROOT_URLCONF = "tests.urls"
+STATIC_URL = "/static/"

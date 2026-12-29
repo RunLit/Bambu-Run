@@ -1,0 +1,2 @@
+Clear	#F0F1A8
+Clear	#00000000

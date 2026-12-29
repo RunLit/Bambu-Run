@@ -1,3 +1,5 @@
+from typing import Optional
+
 from django.db import models
 from django.utils import timezone
 
@@ -374,7 +376,8 @@ class FilamentColor(models.Model):
             models.Index(fields=['color_code', 'filament_type', 'filament_sub_type', 'brand']),
             models.Index(fields=['filament_type']),
         ]
-        unique_together = [['color_code', 'filament_type', 'filament_sub_type', 'brand']]
+        # Clear and black share the code 000000
+        unique_together = [['color_code', 'filament_type', 'filament_sub_type', 'brand', 'is_transparent']]
 
     def __str__(self):
         sub_type_info = f" {self.filament_sub_type}" if self.filament_sub_type else ""
@@ -387,6 +390,16 @@ class FilamentColor(models.Model):
 
 class Filament(models.Model):
     """Master inventory of filament spools owned by user"""
+
+    #: A spool with less than this many percent left is low
+    LOW_PERCENT = 20
+    #: Spools in use that are used up, see ``percent_left``
+    IS_EMPTY = models.Q(depleted_at=None) & (
+        models.Q(remaining_percent=0)
+        | models.Q(remaining_percent__lt=0) & (models.Q(tray_uuid__gt='') | models.Q(tag_uid__gt=''))
+    )
+    #: Spools in use that are low, but not empty
+    IS_LOW = models.Q(depleted_at=None, remaining_percent__gt=0, remaining_percent__lt=LOW_PERCENT)
 
     # Unique identification
     tray_uuid = models.CharField(
@@ -494,6 +507,10 @@ class Filament(models.Model):
         null=True, blank=True,
         help_text="Last time this spool was used in a print"
     )
+    depleted_at = models.DateTimeField(
+        null=True, blank=True,
+        help_text="When the user marked this spool as empty, whatever amount the printer reports"
+    )
 
     class Meta:
         db_table = "infrastructure_filament"
@@ -512,7 +529,24 @@ class Filament(models.Model):
 
     def __str__(self):
         sn_info = f"[SN:{self.tray_uuid[:8]}...] " if self.tray_uuid else ""
-        return f"{sn_info}{self.brand} {self.type} - {self.color} ({self.remaining_percent}%)"
+        return f"{sn_info}{self.brand} {self.type} - {self.color} ({'?' if self.percent_left is None else self.percent_left}%)"
+
+    @property
+    def percent_left(self) -> Optional[int]:
+        """
+        What is left on the spool, or ``None`` if nobody knows.
+
+        The printer counts on below zero when a spool with an RFID tag lasts longer than expected: that is empty.
+        Without a tag, a negative number means it can't tell.
+        """
+        if self.remaining_percent < 0:
+            return 0 if self.tray_uuid or self.tag_uid else None
+        return self.remaining_percent
+
+    @property
+    def is_depleted(self) -> bool:
+        """Whether the user marked this spool as empty."""
+        return self.depleted_at is not None
 
     def update_remaining_weight(self):
         """Calculate remaining weight based on percentage"""
@@ -520,6 +554,91 @@ class Filament(models.Model):
             self.remaining_weight_grams = int(
                 self.initial_weight_grams * (self.remaining_percent / 100.0)
             )
+
+
+class FilamentStock(models.Model):
+    """Sealed boxes of one product on the shelf"""
+
+    filament_color = models.OneToOneField(
+        'FilamentColor', on_delete=models.PROTECT, related_name='stock',
+        help_text="The product: brand, material and color"
+    )
+    sealed_count = models.PositiveIntegerField(default=0, help_text="Unopened boxes")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "infrastructure_filament_stock"
+        verbose_name = "Filament Stock"
+        verbose_name_plural = "Filament Stock"
+        ordering = [
+            'filament_color__filament_type', 'filament_color__filament_sub_type', 'filament_color__color_name'
+        ]
+
+    def __str__(self):
+        return f"{self.filament_color} x{self.sealed_count}"
+
+
+class StockChange(models.Model):
+    """One change to a sealed count, kept so it can be undone"""
+
+    class Reason(models.TextChoices):
+        ADDED = 'added', 'Added stock'
+        MANUAL = 'manual', 'Changed by hand'
+        OPENED = 'opened', 'You opened one'
+        AMS = 'ams', 'New spool loaded in AMS'
+
+    class Status(models.TextChoices):
+        APPLIED = 'applied', 'Applied'
+        UNDONE = 'undone', 'Undone'
+        PENDING = 'pending', 'Waiting for the user to pick the product'
+        DISMISSED = 'dismissed', 'Not from stock'
+
+    stock = models.ForeignKey(
+        'FilamentStock', null=True, blank=True, on_delete=models.CASCADE, related_name='changes',
+        help_text="Empty while the product is unknown"
+    )
+    change = models.IntegerField(default=0, help_text="Boxes added (positive) or taken (negative)")
+    reason = models.CharField(max_length=20, choices=Reason.choices)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.APPLIED)
+    filament = models.ForeignKey(
+        'Filament', null=True, blank=True, on_delete=models.SET_NULL, related_name='stock_changes',
+        help_text="The spool that came out of the box"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "infrastructure_filament_stock_change"
+        verbose_name = "Stock Change"
+        verbose_name_plural = "Stock Changes"
+        ordering = ['-created_at', '-pk']
+        indexes = [models.Index(fields=['status', '-created_at'])]
+
+    def __str__(self):
+        return f"{self.change:+d} {self.stock or 'unknown product'} ({self.get_reason_display()})"
+
+
+class SpotlightChart(models.Model):
+    """One chart on the Spotlight page"""
+
+    title = models.CharField(
+        max_length=80, blank=True, help_text="Empty to let the numbers write the heading"
+    )
+    options = models.JSONField(default=dict, help_text="What the chart shows, see bambu_run.spotlight")
+    position = models.PositiveIntegerField(default=0, help_text="Place on the page, lowest first")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "infrastructure_spotlight_chart"
+        verbose_name = "Spotlight Chart"
+        verbose_name_plural = "Spotlight Charts"
+        ordering = ['position', 'pk']
+
+    def __str__(self):
+        return self.title or f"{self.options.get('measure')} by {self.options.get('group_by')}"
 
 
 class FilamentSnapshot(models.Model):
@@ -604,7 +723,8 @@ class FilamentSnapshot(models.Model):
         indexes = [
             models.Index(fields=['printer_metric', 'tray_id']),
             models.Index(fields=['printer_metric', 'ams_unit_id', 'tray_id']),
-            models.Index(fields=['filament']),
+            # Holds all the usage chart needs, so a spool's history is read without touching the table
+            models.Index(fields=['filament', 'printer_metric', 'remain_percent'], name='filament_history_idx'),
         ]
 
     def __str__(self):

@@ -1,0 +1,15 @@
+{# Asks before a spool is marked as depleted. The Deplete buttons on the page fill in the name and the form. #}
+<div class="modal fade" id="deplete-dialog" tabindex="-1" aria-labelledby="deplete-title" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-sm">
+        <div class="modal-content">
+            <div class="modal-body">
+                <h5 class="modal-title mb-2" id="deplete-title">Mark as depleted?</h5>
+                <p class="mb-0" id="deplete-name"></p>
+            </div>
+            <div class="modal-footer border-0 pt-0">
+                <button type="button" class="btn btn-outline-secondary" data-coreui-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-danger" id="deplete-confirm">Yes, deplete</button>
+            </div>
+        </div>
+    </div>
+</div>

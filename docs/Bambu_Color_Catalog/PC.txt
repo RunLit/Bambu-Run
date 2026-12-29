@@ -1,0 +1,4 @@
+Clear Black	#686865
+Transparent	#00000000
+Black	#000000
+White	#FFFFFF

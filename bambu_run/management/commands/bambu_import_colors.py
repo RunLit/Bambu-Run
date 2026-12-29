@@ -1,4 +1,4 @@
-"""
+r"""
 Management command to import Bambu Lab filament color catalogs into the FilamentColor database.
 
 Parses .txt color catalog files (one file per filament sub-type) and creates or skips
@@ -22,6 +22,7 @@ File naming convention:
       PLA Basic.txt  → type=PLA,  sub_type=PLA Basic
       PA6-GF.txt     → type=PA6,  sub_type=PA6-GF
       ABS.txt        → type=ABS,  sub_type=ABS
+      Support for PLA_PETG.txt  → sub_type=Support for PLA/PETG  ("_" stands for "/")
 
 Supported file formats:
     Format 1 (multi-line):    Format 2 (same-line / tab-separated):
@@ -29,6 +30,9 @@ Supported file formats:
       Hex:#FFFFFF               Rosewood        #4C241C
 
     Hex values may appear as: Hex:#RRGGBB  Hex: #RRGGBB  #RRGGBB  RRGGBB
+    Clear filament has 8 digits, like the printer reports it: #00000000
+
+Spools that only have a hex code as their color name get their real name afterwards.
 """
 
 import logging
@@ -39,18 +43,42 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
 from bambu_run.models import FilamentColor, FilamentType
+from bambu_run.utils import is_mqtt_color_transparent, material_key, name_spools_from_catalog, strip_color_padding
 
 logger = logging.getLogger("bambu_run.import_colors")
 
 BRAND = "Bambu Lab"
 
+#: Types the printer reports that can't be read from the file name.
+PRINTER_TYPES = {
+    "ABS-GF": "ABS-GF",
+    "ASA Aero": "ASA-AERO",
+    "ASA-CF": "ASA-CF",
+    "PA6-CF": "PA6-CF",
+    "PA6-GF": "PA-GF",
+    "PAHT-CF": "PA-CF",
+    "PET-CF": "PET-CF",
+    "PETG-CF": "PETG-CF",
+    "PLA Aero": "PLA-AERO",
+    "PLA-CF": "PLA-CF",
+    "PPA-CF": "PPA-CF",
+    "PPS-CF": "PPS-CF",
+    "Support for ABS": "ABS-S",
+    "Support W": "PLA-S",
+    "Support for PA": "PA-S",
+    "Support for PA/PET": "PA-S",
+    "Support for PLA": "PLA-S",
+    "Support for PLA/PETG": "PLA-S",
+    "TPU for AMS": "TPU-AMS",
+}
+
 # ─── Parsing helpers ──────────────────────────────────────────────────────────
 
 _SAME_LINE_RE = re.compile(
-    r'^(.+?)\s+(?:Hex\s*:\s*)?#?([0-9A-Fa-f]{6})\s*$', re.IGNORECASE
+    r'^(.+?)\s+(?:Hex\s*:\s*)?#?([0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?)\s*$', re.IGNORECASE
 )
 _HEX_ONLY_RE = re.compile(
-    r'^\s*(?:Hex\s*:\s*)?#?([0-9A-Fa-f]{6})\s*$', re.IGNORECASE
+    r'^\s*(?:Hex\s*:\s*)?#?([0-9A-Fa-f]{6}(?:[0-9A-Fa-f]{2})?)\s*$', re.IGNORECASE
 )
 
 
@@ -58,15 +86,17 @@ def _stem_to_type_and_subtype(stem):
     """
     Derive (filament_type, filament_sub_type) from a file stem.
 
-    The sub-type is the full stem. The type is everything before the first
-    space or hyphen.
+    The sub-type is the full stem, with "_" for "/". The type is the one the
+    printer reports, or else everything before the first space or hyphen.
 
       "PLA Basic"      → ("PLA",  "PLA Basic")
-      "PA6-GF"         → ("PA6",  "PA6-GF")
+      "PA6-GF"         → ("PA-GF", "PA6-GF")
       "ABS"            → ("ABS",  "ABS")
       "PETG HF"        → ("PETG", "PETG HF")
     """
-    sub_type = stem
+    sub_type = stem.replace("_", "/")
+    if sub_type in PRINTER_TYPES:
+        return PRINTER_TYPES[sub_type], sub_type
     m = re.search(r'[ -]', stem)
     filament_type = stem[: m.start()] if m else stem
     return filament_type, sub_type
@@ -76,7 +106,7 @@ def _parse_file(path):
     """
     Parse a color catalog file and return a list of (color_name, hex_code) tuples.
 
-    hex_code is always 6-char uppercase without '#'.
+    hex_code is uppercase without '#': 6 characters, or 8 with an alpha channel.
 
     Raises ValueError if the file cannot be read.
     """
@@ -209,12 +239,16 @@ class Command(BaseCommand):
             total_skipped_no_type += skipped_no_type
             total_errors += errors
 
+        renamed = 0 if dry_run else name_spools_from_catalog(BRAND)
+
         # ── Summary ──────────────────────────────────────────────────────────
         self.stdout.write("\n" + "─" * 50)
         self.stdout.write(
             self.style.SUCCESS(f"  Created:              {total_created}")
         )
         self.stdout.write(f"  Skipped (duplicate):  {total_skipped_dup}")
+        if renamed:
+            self.stdout.write(self.style.SUCCESS(f"  Spools named:         {renamed}"))
         if total_skipped_no_type:
             self.stdout.write(
                 self.style.WARNING(f"  Skipped (no type):    {total_skipped_no_type}")
@@ -300,15 +334,10 @@ class Command(BaseCommand):
           - auto_create=True  → create it (or simulate in dry-run) and return it
           - auto_create=False → return None
         """
-        try:
-            obj = FilamentType.objects.get(
-                type=filament_type,
-                sub_type=filament_sub_type,
-                brand=BRAND,
-            )
-            return obj
-        except FilamentType.DoesNotExist:
-            pass
+        material = material_key(filament_type, filament_sub_type)
+        for obj in FilamentType.objects.filter(brand=BRAND):
+            if material_key(obj.type, obj.sub_type) == material:
+                return obj
 
         if not auto_create:
             return None
@@ -374,19 +403,17 @@ class Command(BaseCommand):
         # ── Transparent detection ────────────────────────────────────────────
         # "Translucent" (no colour qualifier) + #000000 = clear/transparent filament.
         # Bambu Lab AMS reports these as 00000000 (alpha=00).
-        is_transparent = color_name.strip().lower() == "translucent" and hex_code == "000000"
+        is_transparent = is_mqtt_color_transparent(hex_code) or (
+            color_name.strip().lower() == "translucent" and hex_code == "000000")
+        hex_code = strip_color_padding(hex_code)
 
         # ── Duplicate check ──────────────────────────────────────────────────
-        # All five fields must match to be considered a duplicate:
-        #   color_code (exact), color_name (case-insensitive), brand,
-        #   denormalised filament_type + filament_sub_type
-        duplicate = FilamentColor.objects.filter(
-            color_code=hex_code,
-            color_name__iexact=color_name,
-            brand=BRAND,
-            filament_type=filament_type,
-            filament_sub_type=filament_sub_type,
-        ).exists()
+        # The same color of the same material, whatever name or type it was saved under
+        material = material_key(filament_type, filament_sub_type)
+        same_color = FilamentColor.objects.filter(
+            color_code__iexact=hex_code, brand=BRAND, is_transparent=is_transparent)
+        duplicate = any(
+            material_key(color.filament_type, color.filament_sub_type) == material for color in same_color)
 
         if duplicate:
             logger.debug("  Duplicate — skipping: %s #%s", color_name, hex_code)

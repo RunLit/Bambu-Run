@@ -1,0 +1,13 @@
+Black	#000000
+Yellow	#EFE255
+White	#FFFFFF
+Cyan	#4DAFDA
+Red	#C6001A
+Gray	#999D9D
+Blue	#004EA8
+Sunflower Yellow	#FFB549
+Green	#00BB31
+Orange	#FF671F
+Matte Beige	#ECC3B2
+Cocoa Brown	#745335
+Dark Gray	#8C8B8C

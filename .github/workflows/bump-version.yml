@@ -10,7 +10,11 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+
   bump-version:
+    needs: tests
     runs-on: ubuntu-latest
     # Skip if this push was itself the version bump commit (prevents infinite loop)
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
@@ -24,6 +28,8 @@ jobs:
         with:
           # Need full git history and ability to push
           fetch-depth: 0
+          # Start from the newest main, so a queued run bumps the version the previous run made
+          ref: main
           token: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Bump patch version in pyproject.toml
@@ -39,6 +45,10 @@ jobs:
           PATCH=$(echo $CURRENT | cut -d. -f3)
           NEW_PATCH=$((PATCH + 1))
           NEW_VERSION="$MAJOR.$MINOR.$NEW_PATCH"
+          # A version set by hand (e.g. 0.2.0) has no tag yet: release it as it is
+          if ! git rev-parse -q --verify "refs/tags/v$CURRENT" > /dev/null; then
+            NEW_VERSION="$CURRENT"
+          fi
           echo "New version: $NEW_VERSION"
 
           # Write back to pyproject.toml
@@ -52,18 +62,29 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add pyproject.toml
+          git diff --cached --quiet && exit 0  # the version was set by hand
           git commit -m "chore: bump version to ${{ steps.bump.outputs.new_version }} [skip ci]"
-          git pull --rebase origin main
-          git push
+          # Retry in case something else is merged between the pull and the push
+          for attempt in 1 2 3; do
+            git pull --rebase origin main && git push && exit 0
+            sleep 5
+          done
+          exit 1
+
       - name: Tag the release
         run: |
           git tag "v${{ steps.bump.outputs.new_version }}"
           git push origin "v${{ steps.bump.outputs.new_version }}"
 
-      - name: Create GitHub release with auto-generated notes
+      # Notes written by hand go in docs/releases/<tag>.md, otherwise GitHub lists the merged pull requests
+      - name: Create GitHub release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: v${{ steps.bump.outputs.new_version }}
         run: |
-          gh release create "v${{ steps.bump.outputs.new_version }}" \
-            --title "v${{ steps.bump.outputs.new_version }}" \
-            --generate-notes
+          NOTES="docs/releases/$TAG.md"
+          if [ -f "$NOTES" ]; then
+            gh release create "$TAG" --title "$TAG" --notes-file "$NOTES"
+          else
+            gh release create "$TAG" --title "$TAG" --generate-notes
+          fi

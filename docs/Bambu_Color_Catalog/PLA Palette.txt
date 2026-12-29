@@ -1,0 +1,5 @@
+Cyan	#0090DA
+Magenta	#E24585
+Yellow	#FCE300
+White	#FFFFFF
+Key	#000000

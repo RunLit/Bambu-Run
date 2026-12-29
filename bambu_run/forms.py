@@ -1,5 +1,13 @@
+import re
+from typing import Any, Dict, Set
+
 from django import forms
-from .models import Filament, FilamentColor, FilamentType
+from django.db import transaction
+from django.db.models import Max
+
+from .models import Filament, FilamentColor, FilamentType, SpotlightChart, StockChange
+from .spotlight import clean_options
+from .stock import Product, add_boxes, change_sealed, color_key, list_products, product_key
 
 
 class FilamentTypeForm(forms.ModelForm):
@@ -134,7 +142,8 @@ class FilamentForm(forms.ModelForm):
                 filament_type=self.instance.type,
                 filament_sub_type=self.instance.sub_type,
                 color_code=color_code,
-                brand=self.instance.brand or 'Bambu Lab'
+                brand=self.instance.brand or 'Bambu Lab',
+                is_transparent=self.instance.is_transparent,
             )
             if suggested:
                 suggested_color = suggested
@@ -226,6 +235,10 @@ class FilamentColorForm(forms.ModelForm):
         self.fields['filament_sub_type'].required = False
         self.fields['brand'].required = False
 
+    def _get_validation_exclusions(self) -> Set[str]:
+        """Check for duplicates although ``is_transparent``, part of the unique rule, isn't on the form."""
+        return super()._get_validation_exclusions() - {'is_transparent'}
+
     def clean(self):
         cleaned_data = super().clean()
 
@@ -241,3 +254,106 @@ class FilamentColorForm(forms.ModelForm):
             cleaned_data['brand'] = ft_fk.brand
 
         return cleaned_data
+
+
+class StockAddForm(forms.Form):
+    """Add sealed boxes of a product: one that is in the catalogue, or a new one"""
+
+    MAX_BOXES = 999
+
+    filament_color = forms.ModelChoiceField(queryset=FilamentColor.objects.all(), required=False)
+    boxes = forms.IntegerField(min_value=1, max_value=MAX_BOXES)
+    brand = forms.CharField(max_length=100, required=False)
+    type = forms.CharField(max_length=50, required=False)
+    sub_type = forms.CharField(max_length=100, required=False)
+    color_name = forms.CharField(max_length=100, required=False)
+    color_hex = forms.RegexField(
+        regex=r'^#[0-9A-Fa-f]{6}$', required=False, error_messages={'invalid': 'Use a color code like #7B3FA0.'}
+    )
+
+    def clean(self) -> Dict[str, Any]:
+        cleaned = super().clean()
+        if self.errors or cleaned.get('filament_color'):
+            return cleaned
+
+        for name in ('brand', 'type', 'color_name', 'color_hex'):
+            if not cleaned.get(name):
+                self.add_error(name, 'This field is required.')
+        if self.errors:
+            return cleaned
+
+        key = product_key(cleaned['brand'], cleaned['type'], cleaned['sub_type'], cleaned['color_hex'])
+        same_material = [color for color in FilamentColor.objects.all() if color_key(color)[:2] == key[:2]]
+        same_name = [c for c in same_material if c.color_name.lower() == cleaned['color_name'].lower()]
+        same_code = [c for c in same_material if color_key(c) == key]
+        if same_name:
+            cleaned['filament_color'] = same_name[0]
+        elif same_code:
+            self.add_error('color_hex', f'"{same_code[0].color_name}" already uses this exact color. '
+                                        'Pick that one, or choose a slightly different color.')
+        return cleaned
+
+    @transaction.atomic
+    def save(self) -> None:
+        """Create the product if it is new, then add the boxes."""
+        data = self.cleaned_data
+        color = data['filament_color']
+        if not color:
+            sub_type = data['sub_type'] or None
+            filament_type, _ = FilamentType.objects.get_or_create(
+                type=data['type'], sub_type=sub_type, brand=data['brand'])
+            color = FilamentColor.objects.create(
+                color_code=data['color_hex'].lstrip('#').upper(), color_name=data['color_name'],
+                filament_type_fk=filament_type, filament_type=data['type'], filament_sub_type=sub_type,
+                brand=data['brand'])
+        add_boxes(color, data['boxes'])
+
+
+@transaction.atomic
+def apply_stock_changes(changes: Dict[str, str]) -> None:
+    """
+    Change the sealed boxes of several products. Either every change is saved, or none.
+
+    :param changes: product key -> boxes more or less, e.g. ``{"bambu lab|abs|white|": "-1"}``
+    :raises forms.ValidationError: when a change is not possible, in words for the user
+    """
+    if not changes:
+        raise forms.ValidationError('There is nothing to change.')
+    products = {product.key: product for product in list_products()}
+    for key, change in changes.items():
+        if not re.fullmatch(r'-?[1-9]\d{0,2}', change):
+            raise forms.ValidationError(f'"{change}" is not a number of boxes. Nothing was changed.')
+        if key not in products:
+            raise forms.ValidationError('One of these products is no longer in the list. Nothing was changed.')
+        _apply_stock_change(products[key], int(change))
+
+
+def _apply_stock_change(product: Product, change: int) -> None:
+    if product.sealed + change < 0:
+        raise forms.ValidationError(f'{product.name} has only {product.sealed} sealed now. Nothing was changed.')
+    if product.stock:
+        change_sealed(product.stock.pk, change, StockChange.Reason.MANUAL)
+        return
+    form = StockAddForm({**product.add_fields, 'boxes': change})
+    if not form.is_valid():
+        raise forms.ValidationError([error for errors in form.errors.values() for error in errors])
+    form.save()
+
+
+class SpotlightChartForm(forms.ModelForm):
+    """The heading of a Spotlight chart. Its options are not checked here: ``clean_options`` makes them fit."""
+
+    class Meta:
+        model = SpotlightChart
+        fields = ['title']
+
+    def clean_title(self) -> str:
+        return ' '.join(self.cleaned_data['title'].split())
+
+    def save(self, commit: bool = True) -> SpotlightChart:
+        """Save the chart. A new one goes to the end of the page."""
+        self.instance.options = clean_options(self.data)
+        if not self.instance.pk:
+            last = SpotlightChart.objects.aggregate(last=Max('position'))['last']
+            self.instance.position = 0 if last is None else last + 1
+        return super().save(commit)

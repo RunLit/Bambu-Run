@@ -1,0 +1,10 @@
+Red	#B50011
+Cherry Pink	#F5B6CD
+Orange	#F74E02
+Mellow Yellow	#F5DBAB
+Light Jade	#96D8AF
+Ice Blue	#B8CDE9
+Blue	#0047BB
+Teal	#009FA1
+Purple	#8344B0
+Lavender	#B8ACD6

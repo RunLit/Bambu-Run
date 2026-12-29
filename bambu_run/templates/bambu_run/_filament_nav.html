@@ -1,0 +1,52 @@
+{# Filament Inventory in a CoreUI sidebar, with its pages under it. Put it in a .sidebar-nav list. The name is a link, the arrow folds. #}
+{# "indent" moves it to the right, for a sidebar that already has it inside a group: with indent="1rem". #}
+{% url 'bambu_run:stock_list' as stock_url %}
+{% url 'bambu_run:spotlight' as spotlight_url %}
+<li class="nav-item filament-nav"{% if indent %} style="--filament-nav-indent: {{ indent }}"{% endif %}>
+    <style>
+        .filament-nav-head { position: relative; display: flex; }
+        .sidebar-nav .filament-nav .filament-nav-head > .nav-link { padding-inline-start: var(--filament-nav-indent, var(--cui-sidebar-nav-link-padding-x)); padding-inline-end: 1.9rem; }
+        .sidebar-nav .filament-nav .nav-icon { margin-inline-start: 0; }
+        .sidebar-nav .filament-nav .nav-group-items .nav-link { padding-inline-start: calc(var(--filament-nav-indent, var(--cui-sidebar-nav-link-padding-x)) + 1.5rem); font-size: .925em; }
+        .filament-nav-fold { display: flex; align-items: center; justify-content: center; position: absolute; inset-block: 0; inset-inline-end: 0; width: 1.9rem; padding: 0; border: 0; background: none; color: inherit; opacity: .6; }
+        .filament-nav-fold:hover { opacity: 1; }
+        .filament-nav-fold .bi { display: block; font-size: .7rem; line-height: 1; transition: transform .15s; }
+        .filament-nav-fold[aria-expanded="true"] .bi { transform: rotate(180deg); }
+        /* While the pages are shown, the one in use is lit instead of the name above them */
+        .sidebar-nav .filament-nav:has(.nav-group-items:not([hidden])) .filament-nav-head > .nav-link.active:not(:hover) { background: none; }
+        .sidebar-narrow .filament-nav-fold, .sidebar-narrow-unfoldable:not(:hover) .filament-nav-fold { display: none; }
+        .sidebar-narrow .filament-nav-head > .nav-link, .sidebar-narrow-unfoldable:not(:hover) .filament-nav-head > .nav-link { padding-inline: var(--cui-sidebar-nav-link-padding-x) !important; }
+    </style>
+    <div class="filament-nav-head">
+        <a class="nav-link" href="{% url 'bambu_run:filament_list' %}">
+            <i class="nav-icon bi bi-vinyl"></i>
+            Filament Inventory{% block filament_nav_badge %}{% endblock %}
+        </a>
+        <button type="button" class="filament-nav-fold" aria-expanded="true" aria-controls="filament-nav-pages" aria-label="Show or hide the pages of Filament Inventory"><i class="bi bi-chevron-down"></i></button>
+    </div>
+    <ul class="nav-group-items" id="filament-nav-pages">
+        <li class="nav-item"><a class="nav-link" href="{% url 'bambu_run:filament_list' %}"><i class="nav-icon bi bi-disc"></i> Spools</a></li>
+        {% if stock_url %}
+        <li class="nav-item"><a class="nav-link" href="{{ stock_url }}"><i class="nav-icon bi bi-box-seam"></i> Stock</a></li>
+        {% endif %}
+        {% block spotlight_nav %}
+        {% if spotlight_url %}
+        <li class="nav-item"><a class="nav-link" href="{{ spotlight_url }}"><i class="nav-icon bi bi-stars"></i> Spotlight</a></li>
+        {% endif %}
+        {% endblock %}
+    </ul>
+    <script>
+        // Right here, so a folded list doesn't flash open on every page
+        (() => {
+            const KEY = 'bambu-run-filament-nav-folded';
+            const pages = document.getElementById('filament-nav-pages');
+            const button = document.querySelector('.filament-nav-fold');
+            const fold = isFolded => { pages.hidden = isFolded; button.setAttribute('aria-expanded', String(!isFolded)); };
+            fold(localStorage.getItem(KEY) === 'true');
+            button.addEventListener('click', () => {
+                fold(!pages.hidden);
+                localStorage.setItem(KEY, String(pages.hidden));
+            });
+        })();
+    </script>
+</li>

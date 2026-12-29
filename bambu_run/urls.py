@@ -16,6 +16,23 @@ urlpatterns = [
     path("filaments/<int:pk>/", views.FilamentDetailView.as_view(), name="filament_detail"),
     path("filaments/<int:pk>/edit/", views.FilamentUpdateView.as_view(), name="filament_update"),
     path("filaments/<int:pk>/delete/", views.FilamentDeleteView.as_view(), name="filament_delete"),
+    path("filaments/<int:pk>/deplete/", views.FilamentDepleteView.as_view(), name="filament_deplete"),
+
+    # Sealed stock routes
+    path("filaments/stock/", views.StockListView.as_view(), name="stock_list"),
+    path("filaments/stock/add/", views.StockAddView.as_view(), name="stock_add"),
+    path("filaments/stock/apply/", views.StockApplyView.as_view(), name="stock_apply"),
+    path("filaments/stock/<int:pk>/open/", views.StockOpenView.as_view(), name="stock_open"),
+    path("filaments/stock/changes/<int:pk>/undo/", views.StockUndoView.as_view(), name="stock_undo"),
+    path("filaments/stock/changes/<int:pk>/answer/", views.StockAnswerView.as_view(), name="stock_answer"),
+
+    # Spotlight routes
+    path("filaments/spotlight/", views.SpotlightView.as_view(), name="spotlight"),
+    path("filaments/spotlight/preview/", views.SpotlightPreviewView.as_view(), name="spotlight_preview"),
+    path("filaments/spotlight/add/", views.SpotlightSaveView.as_view(), name="spotlight_add"),
+    path("filaments/spotlight/<int:pk>/edit/", views.SpotlightSaveView.as_view(), name="spotlight_edit"),
+    path("filaments/spotlight/<int:pk>/move/", views.SpotlightMoveView.as_view(), name="spotlight_move"),
+    path("filaments/spotlight/<int:pk>/remove/", views.SpotlightRemoveView.as_view(), name="spotlight_remove"),
 
     # FilamentColor management routes
     path("filament-colors/", views.FilamentColorListView.as_view(), name="filament_color_list"),

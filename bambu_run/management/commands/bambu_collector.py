@@ -15,14 +15,16 @@ import ssl
 import time
 from dataclasses import dataclass, field
 from decimal import Decimal
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
 
 from bambu_run.conf import app_settings
-from bambu_run.models import Printer, PrinterMetrics
+from bambu_run.models import Filament, Printer, PrinterMetrics
+from bambu_run.stock import take_box_for_new_spool
+from bambu_run.utils import clean_rfid, strip_color_padding
 
 logger = logging.getLogger("bambu_run.collector")
 
@@ -338,69 +340,83 @@ class Command(BaseCommand):
         color_hex = mqtt_color[:6] if len(mqtt_color) >= 6 else mqtt_color
         return f"#{color_hex.upper()}"
 
-    def _match_filament_to_inventory(self, tray_data):
-        from bambu_run.models import Filament
+    def _match_filament_to_inventory(
+        self, tray_data: Dict[str, Any], all_trays: Optional[List[Dict[str, Any]]] = None
+    ) -> Tuple[Filament, str]:
+        """
+        Find the spool in a tray, or create it.
 
-        tray_id = tray_data.get('tray_id')
-        tray_uuid = tray_data.get('tray_uuid')
-        tag_uid = tray_data.get('tag_uid')
-        tag_id = tray_data.get('tag_id')
-        type_val = tray_data.get('type')
-        sub_type = tray_data.get('sub_type')
-        color = tray_data.get('color')
-
-        if tray_uuid:
-            filament = Filament.objects.filter(tray_uuid=tray_uuid).first()
+        :param tray_data: the tray to match
+        :param all_trays: every tray in the same reading, used to tell identical spools apart
+        :return: the spool, and how it was matched
+        """
+        identifiers = {
+            'tray_uuid': clean_rfid(tray_data.get('tray_uuid')),
+            'tag_uid': clean_rfid(tray_data.get('tag_uid')),
+            'tag_id': tray_data.get('tag_id'),
+        }
+        for field_name, value in identifiers.items():
+            filament = Filament.objects.filter(**{field_name: value}).first() if value else None
             if filament:
                 if self.verbose:
-                    logger.debug(f"Matched filament via tray_uuid: {tray_uuid[:16]}...")
-                return filament, 'tray_uuid'
+                    logger.debug(f"Matched filament via {field_name}: {value[:16]}")
+                return filament, field_name
 
-        if tag_uid:
-            filament = Filament.objects.filter(tag_uid=tag_uid).first()
+        if not (identifiers['tray_uuid'] or identifiers['tag_uid']):
+            filament = self._match_spool_without_rfid(tray_data, all_trays or [tray_data])
             if filament:
-                if self.verbose:
-                    logger.debug(f"Matched filament via tag_uid: {tag_uid}")
-                return filament, 'tag_uid'
-
-        if tag_id:
-            filament = Filament.objects.filter(tag_id=tag_id).first()
-            if filament:
-                if self.verbose:
-                    logger.debug(f"Matched filament via tag_id: {tag_id}")
-                return filament, 'tag_id'
-
-        if type_val and color:
-            query_filters = {'type': type_val, 'color': color}
-            if sub_type:
-                query_filters['sub_type'] = sub_type
-
-            filament = Filament.objects.filter(
-                **query_filters, is_loaded_in_ams=False
-            ).order_by('remaining_percent', 'last_used').first()
-
-            if not filament:
-                filament = Filament.objects.filter(
-                    **query_filters
-                ).order_by('remaining_percent', 'last_used').first()
-
-            if filament:
-                if self.verbose:
-                    logger.debug(f"Matched filament via type+sub_type+color: {filament}")
                 return filament, 'type_sub_type_color'
 
         if self.verbose:
-            logger.info(f"No match found for tray {tray_id}. Auto-creating new filament...")
+            logger.info(f"No match found for tray {tray_data.get('tray_id')}. Auto-creating new filament...")
 
-        filament = self._auto_create_filament(tray_data)
-        return filament, 'auto_created'
+        return self._auto_create_filament(tray_data), 'auto_created'
+
+    def _match_spool_without_rfid(
+        self, tray_data: Dict[str, Any], all_trays: List[Dict[str, Any]]
+    ) -> Optional[Filament]:
+        """
+        Match a spool that has no RFID by material and color.
+
+        The spool already in this slot wins, so identical spools never swap places between readings.
+        """
+        color_code = strip_color_padding(tray_data.get('color'))
+        if not (tray_data.get('type') and color_code):
+            return None
+
+        candidates = Filament.objects.filter(
+            tray_uuid__isnull=True, tag_uid__isnull=True,
+            type=tray_data['type'], color_hex__iexact=f"#{color_code}",
+        ).order_by('remaining_percent', 'last_used', 'pk')
+        if tray_data.get('sub_type'):
+            candidates = candidates.filter(sub_type=tray_data['sub_type'])
+
+        in_this_slot = candidates.filter(
+            is_loaded_in_ams=True, current_tray_id=tray_data.get('tray_id'), ams_unit_id=tray_data.get('ams_unit_id'),
+        ).first()
+        if in_this_slot:
+            return in_this_slot
+        candidates = candidates.filter(depleted_at=None)
+
+        # A spool still recorded in a slot that holds the same filament belongs to that slot, not this one.
+        def spec(tray: Dict[str, Any]) -> tuple:
+            return tray.get('type'), tray.get('sub_type') or '', strip_color_padding(tray.get('color'))
+
+        taken_slots = {
+            (tray.get('ams_unit_id'), tray.get('tray_id')) for tray in all_trays if spec(tray) == spec(tray_data)
+        }
+        moved = [
+            spool for spool in candidates.filter(is_loaded_in_ams=True)
+            if (spool.ams_unit_id, spool.current_tray_id) not in taken_slots
+        ]
+        return moved[0] if moved else candidates.filter(is_loaded_in_ams=False).first()
 
     def _auto_create_filament(self, tray_data):
-        from bambu_run.models import Filament, FilamentType
-        from bambu_run.utils import strip_color_padding, match_filament_color, is_mqtt_color_transparent
+        from bambu_run.models import FilamentType
+        from bambu_run.utils import match_filament_color, is_mqtt_color_transparent
 
-        tray_uuid = tray_data.get('tray_uuid')
-        tag_uid = tray_data.get('tag_uid')
+        tray_uuid = clean_rfid(tray_data.get('tray_uuid'))
+        tag_uid = clean_rfid(tray_data.get('tag_uid'))
         type_val = tray_data.get('type', 'Unknown')
         sub_type = tray_data.get('sub_type', '')
         mqtt_color = tray_data.get('color')
@@ -418,7 +434,8 @@ class Command(BaseCommand):
             filament_type=type_val,
             filament_sub_type=sub_type,
             color_code=color_code,
-            brand=default_brand
+            brand=default_brand,
+            is_transparent=transparent,
         )
 
         if filament_color:
@@ -471,16 +488,18 @@ class Command(BaseCommand):
             f"{filament.sub_type} - {filament.color} (SN: {tray_uuid[:16] if tray_uuid else 'N/A'}...)"
         )
 
+        if tray_uuid or tag_uid:
+            take_box_for_new_spool(filament)
+
         return filament
 
     def _update_filament_status(self, filament, tray_id, remain_percent, tray_data=None):
-        from bambu_run.models import Filament
-
         tray_data = tray_data or {}
         ams_unit_id = tray_data.get('ams_unit_id')
         ams_type_label = tray_data.get('ams_type', '') or ''
 
-        if filament.remaining_percent != remain_percent:
+        # A negative value means the printer can't tell, so keep what we already know.
+        if remain_percent >= 0 and filament.remaining_percent != remain_percent:
             filament.remaining_percent = remain_percent
             filament.update_remaining_weight()
             filament.last_used = timezone.now()
@@ -537,7 +556,7 @@ class Command(BaseCommand):
             if tray_id is None:
                 continue
 
-            filament, match_method = self._match_filament_to_inventory(tray_data)
+            filament, match_method = self._match_filament_to_inventory(tray_data, filaments_data)
 
             if filament:
                 remain_percent = tray_data.get('remain_percent')

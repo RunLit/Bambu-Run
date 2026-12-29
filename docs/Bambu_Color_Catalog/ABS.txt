@@ -26,3 +26,8 @@ Mint
 Hex:#7AE1BF
 Lavender
 Hex:#7248BD
+Yellow	#FCE900
+Beige	#DFD1A7
+Orange	#F48438
+Blue	#002677
+Yellow	#FFB81C

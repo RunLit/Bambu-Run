@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Printer, PrinterMetrics, Filament, FilamentType, FilamentSnapshot, PrintJob, FilamentUsage, BambuCloudTask, Hotend, HotendSnapshot
+from .models import Printer, PrinterMetrics, Filament, FilamentStock, FilamentType, FilamentSnapshot, StockChange, PrintJob, FilamentUsage, BambuCloudTask, Hotend, HotendSnapshot, SpotlightChart
 
 
 @admin.register(Printer)
@@ -76,11 +76,31 @@ class FilamentAdmin(admin.ModelAdmin):
         }),
         ('Current Status', {
             'fields': ('remaining_percent', 'remaining_weight_grams',
-                       'is_loaded_in_ams', 'current_tray_id', 'last_loaded_date')
+                       'is_loaded_in_ams', 'current_tray_id', 'last_loaded_date', 'depleted_at')
         }),
         ('Purchase Info', {'fields': ('purchase_date', 'purchase_price', 'supplier', 'notes')}),
         ('Timestamps', {'fields': ('created_at', 'updated_at', 'last_used')}),
     )
+
+
+@admin.register(FilamentStock)
+class FilamentStockAdmin(admin.ModelAdmin):
+    list_display = ('filament_color', 'sealed_count', 'updated_at')
+    search_fields = ('filament_color__color_name', 'filament_color__filament_sub_type', 'filament_color__brand')
+    readonly_fields = ('created_at', 'updated_at')
+
+
+@admin.register(StockChange)
+class StockChangeAdmin(admin.ModelAdmin):
+    list_display = ('stock', 'change', 'reason', 'status', 'filament', 'created_at')
+    list_filter = ('reason', 'status')
+    readonly_fields = ('created_at',)
+
+
+@admin.register(SpotlightChart)
+class SpotlightChartAdmin(admin.ModelAdmin):
+    list_display = ('__str__', 'position', 'updated_at')
+    readonly_fields = ('created_at', 'updated_at')
 
 
 @admin.register(FilamentSnapshot)

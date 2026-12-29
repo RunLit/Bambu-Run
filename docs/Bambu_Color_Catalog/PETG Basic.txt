@@ -1,0 +1,21 @@
+Black	#000000
+White	#FFFFFF
+Gray	#7F7E83
+Yellow	#FCE300
+Red	#D6001C
+Reflex Blue	#001489
+Dark Brown	#4F2C1D
+Green	#009639
+Orange	#FF671F
+Pine Green	#034638
+Navy Blue	#0086D6
+Misty Blue	#688197
+Dark Beige	#DBC8B6
+Purple	#8A75D1
+Sunflower Yellow	#FFB81C
+Bright Green	#97D700
+Hot Pink	#F277C6
+Blue	#0069B1
+Clear	#00000000
+Gold	#B28B33
+Lime Green	#7CD82B

@@ -58,3 +58,15 @@ Cobalt Blue
 Hex:#0056B8
 Black
 Hex:#000000
+Arctic Whisper	#9CDBD9
+Solar Breeze	#E94B3C
+Ocean to Meadow	#307FE2
+Pink Citrus	#F78F77
+Mint Lime	#B6FF43
+Blueberry Bubblegum	#6FCAEF
+Dusk Glare	#CE4406
+Cotton Candy Cloud	#E7C1D5
+Pink Citrus	#ED6666
+Green	#005F61
+Pink	#FF5869
+Red	#C00D1E

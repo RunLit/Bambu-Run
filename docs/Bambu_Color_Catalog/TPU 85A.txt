@@ -1,0 +1,5 @@
+Neon Orange	#F68B1B
+Light Cyan	#C3E2D6
+Rose Beige/Flesh	#F3CFB2
+Black	#000000
+Lime Green	#CDEA80

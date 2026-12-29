@@ -1,0 +1,8 @@
+Orange	#F48438
+Blue	#0C3B95
+Gray	#C6C6C6
+Green	#61BF36
+Black	#000000
+Red	#E83100
+White	#FFFFFF
+Yellow	#FFE133

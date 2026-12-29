@@ -1,18 +1,27 @@
 from datetime import timedelta, datetime
 from django.views.generic import TemplateView, View, ListView, CreateView, UpdateView, DetailView, DeleteView
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.shortcuts import get_object_or_404
+from django.shortcuts import get_object_or_404, redirect
 from django.utils import timezone
-from django.http import Http404, JsonResponse
-from django.urls import reverse_lazy
+from django.http import Http404, HttpRequest, HttpResponse, HttpResponseBadRequest, JsonResponse
+from django.urls import reverse, reverse_lazy
+from django.utils.http import url_has_allowed_host_and_scheme
 from django.contrib import messages
-from django.db.models import Q, Sum
+from django.core.exceptions import ValidationError
+from django.db import transaction
+from django.db.models import Case, F, OrderBy, ProtectedError, Q, QuerySet, Sum, Value, When, Window
+from django.db.models.functions import Lag, Lower, NullIf
+from typing import Any, Dict, List, Optional, Tuple
 import json
 import zoneinfo
 
+from . import spotlight, stock
 from .conf import app_settings
-from .models import Printer, PrinterMetrics, Filament, FilamentColor, FilamentType, FilamentSnapshot, PrintJob, FilamentUsage, Hotend
-from .forms import FilamentForm, FilamentColorForm, FilamentTypeForm
+from .models import Printer, PrinterMetrics, Filament, FilamentColor, FilamentType, FilamentSnapshot, PrintJob, FilamentUsage, Hotend, FilamentStock, SpotlightChart, StockChange
+from .forms import (
+    FilamentForm, FilamentColorForm, FilamentTypeForm, SpotlightChartForm, StockAddForm, apply_stock_changes,
+)
+from .spotlight_data import FilamentData
 
 # Every field the chart serializers read must be listed here. A field that is
 # accessed but missing triggers a deferred-field load — one extra SELECT per row,
@@ -38,6 +47,10 @@ _MAX_CHART_POINTS = 1440
 # Fallback window for requests that don't specify a full date range. Without it a
 # bare API call scans the entire metrics table.
 _DEFAULT_WINDOW = timedelta(hours=24)
+# Stands for "no earlier reading" where a percentage is compared to the one before it
+_NO_READING = -1000
+PERCENT = 100
+GRAMS_PER_KILOGRAM = 1000
 
 
 def resolve_printer_from_request(pk):
@@ -640,67 +653,71 @@ class PrinterDataAPIView(LoginRequiredMixin, View):
 
 
 class FilamentUsageDataAPIView(LoginRequiredMixin, View):
-    """API endpoint for filament usage history with date/time filtering"""
+    """
+    What was left on a spool over time, for its usage chart.
 
-    def get(self, request, pk):
-        start_date = request.GET.get("start_date")
-        end_date = request.GET.get("end_date")
-        start_time = request.GET.get("start_time", "00:00")
-        end_time = request.GET.get("end_time", "23:59")
+    A spool is read every 30 seconds but rarely changes, so only the changes are sent, plus the last reading. Readings
+    are stored in time order, so their period is a range of ids: that needs no look at the big metrics table.
+    """
 
-        try:
-            filament = Filament.objects.get(pk=pk)
-            tz = zoneinfo.ZoneInfo(app_settings.TIMEZONE)
-            query = filament.usage_snapshots.select_related('printer_metric')
-
-            if start_date and start_time:
-                from datetime import datetime
-                start_dt_naive = datetime.strptime(f"{start_date} {start_time}", "%Y-%m-%d %H:%M")
-                start_dt = start_dt_naive.replace(tzinfo=tz)
-                query = query.filter(printer_metric__timestamp__gte=start_dt)
-
-            if end_date and end_time:
-                from datetime import datetime
-                end_dt_naive = datetime.strptime(f"{end_date} {end_time}", "%Y-%m-%d %H:%M")
-                end_dt = end_dt_naive.replace(tzinfo=tz)
-                query = query.filter(printer_metric__timestamp__lte=end_dt)
-
-            fallback_used = False
-            if not start_date and not end_date:
-                time_24h_ago = timezone.now() - timedelta(hours=24)
-                default_query = query.filter(printer_metric__timestamp__gte=time_24h_ago)
-                if default_query.exists():
-                    snapshots = default_query.order_by('printer_metric__timestamp')
-                else:
-                    # Fallback: show 24h window ending at the most recent available snapshot
-                    last_snapshot = query.order_by('-printer_metric__timestamp').first()
-                    if last_snapshot:
-                        last_ts = last_snapshot.printer_metric.timestamp
-                        fallback_start = last_ts - timedelta(hours=24)
-                        snapshots = query.filter(
-                            printer_metric__timestamp__gte=fallback_start,
-                            printer_metric__timestamp__lte=last_ts
-                        ).order_by('printer_metric__timestamp')
-                        fallback_used = True
-                    else:
-                        snapshots = query.none()
-            else:
-                snapshots = query.order_by('printer_metric__timestamp')
-
-            data = {
-                "timestamps": [s.printer_metric.timestamp.astimezone(tz).strftime('%Y-%m-%d %H:%M') for s in snapshots],
-                "remaining": [s.remain_percent for s in snapshots],
-                "fallback_used": fallback_used,
-            }
-
-            return JsonResponse(data)
-
-        except Filament.DoesNotExist:
+    def get(self, request: HttpRequest, pk: int) -> JsonResponse:
+        filament = Filament.objects.filter(pk=pk).first()
+        if filament is None:
             return JsonResponse({"error": "Filament not found"}, status=404)
-        except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return JsonResponse({"error": str(e)}, status=500)
+        try:
+            start, end = self._get_period()
+        except ValueError:
+            return JsonResponse({"error": "Dates must look like 2026-12-31, and times like 23:59"}, status=400)
+
+        readings = filament.usage_snapshots.filter(remain_percent__isnull=False).order_by('printer_metric_id')
+        is_fallback = False
+        if start is None and end is None:
+            start = timezone.now() - _DEFAULT_WINDOW
+            last = readings.values_list('printer_metric_id', 'printer_metric__timestamp').last()
+            is_fallback = last is not None and last[1] < start
+            if is_fallback:
+                start = last[1] - _DEFAULT_WINDOW
+
+        points = self._get_changes(self._filter_period(readings, start, end))
+        tz = zoneinfo.ZoneInfo(app_settings.TIMEZONE)
+        times = dict(PrinterMetrics.objects.filter(pk__in=[pk for pk, _ in points]).values_list('pk', 'timestamp'))
+        return JsonResponse({
+            "timestamps": [times[pk].astimezone(tz).strftime('%Y-%m-%d %H:%M') for pk, _ in points],
+            "remaining": [max(percent, 0) for _, percent in points],
+            "fallback_used": is_fallback,
+        })
+
+    def _get_period(self) -> Tuple[Optional[datetime], Optional[datetime]]:
+        """Return the start and end asked for. Raise ``ValueError`` if one is not a date and time."""
+        tz = zoneinfo.ZoneInfo(app_settings.TIMEZONE)
+
+        def parse(name: str, default_time: str) -> Optional[datetime]:
+            day = self.request.GET.get(f'{name}_date')
+            clock = self.request.GET.get(f'{name}_time') or default_time
+            return datetime.strptime(f'{day} {clock}', '%Y-%m-%d %H:%M').replace(tzinfo=tz) if day else None
+
+        return parse('start', '00:00'), parse('end', '23:59')
+
+    @staticmethod
+    def _filter_period(readings: QuerySet, start: Optional[datetime], end: Optional[datetime]) -> QuerySet:
+        metrics = PrinterMetrics.objects.order_by('timestamp', 'pk')
+        if start:
+            first = metrics.filter(timestamp__gte=start).values_list('pk', flat=True).first()
+            readings = readings.filter(printer_metric_id__gte=first) if first else readings.none()
+        if end:
+            last = metrics.filter(timestamp__lte=end).values_list('pk', flat=True).last()
+            readings = readings.filter(printer_metric_id__lte=last) if last else readings.none()
+        return readings
+
+    @staticmethod
+    def _get_changes(readings: QuerySet) -> List[Tuple[int, int]]:
+        """Return (metric id, percent) where the percentage changed, and for the last reading."""
+        previous = Window(Lag('remain_percent', default=_NO_READING), order_by=F('printer_metric_id').asc())
+        fields = ('printer_metric_id', 'remain_percent')
+        changes = readings.annotate(previous=previous).exclude(previous=F('remain_percent'))
+        points = sample_metrics(list(changes.values_list(*fields)))
+        last = readings.values_list(*fields).last()
+        return points + [last] if last and points[-1] != last else points
 
 
 # ==================== Filament CRUD Views ====================
@@ -710,9 +727,80 @@ class FilamentListView(LoginRequiredMixin, ListView):
     template_name = 'bambu_run/filament_list.html'
     context_object_name = 'filaments'
     paginate_by = 20
+    PAGE_SIZES = {'20': 20, '50': 50, '100': 100, 'all': None}
+    #: Column header, sort name, and the fields to sort by
+    COLUMNS = [
+        ('SN', 'sn', ['tray_uuid']),
+        ('Color', 'color', [Lower('color')]),
+        ('Brand', 'brand', [Lower('brand')]),
+        ('Type', 'type', [Lower('type')]),
+        ('Sub Type', 'sub_type', [Lower(NullIf('sub_type', Value('')))]),
+        ('Remaining', 'remaining', ['remaining_percent']),
+        ('Location', 'location', [
+            Case(When(is_loaded_in_ams=True, then=F('ams_unit_id'))),
+            Case(When(is_loaded_in_ams=True, then=F('current_tray_id'))),
+        ]),
+        ('Added', 'created_by', ['created_by']),
+        ('Last Used', 'last_used', ['last_used', 'last_loaded_date']),
+    ]
+    DEFAULT_SORT = ('last_used', True)
+    PAGE_SIZE_COOKIE = 'bambu_run_spools_per_page'
+    PAGE_SIZE_COOKIE_AGE = 365 * 24 * 60 * 60
+
+    def get(self, request: HttpRequest, *args: Any, **kwargs: Any) -> HttpResponse:
+        """Show the list, and remember a newly chosen page size in the browser."""
+        response = super().get(request, *args, **kwargs)
+        chosen = request.GET.get('per_page')
+        if chosen in self.PAGE_SIZES:
+            response.set_cookie(
+                self.PAGE_SIZE_COOKIE, chosen, max_age=self.PAGE_SIZE_COOKIE_AGE, samesite='Lax', httponly=True)
+        return response
+
+    def _get_page_size(self) -> str:
+        """Return the size chosen now, else the remembered one, else the default."""
+        choices = (self.request.GET.get('per_page'), self.request.COOKIES.get(self.PAGE_SIZE_COOKIE))
+        return next((choice for choice in choices if choice in self.PAGE_SIZES), str(self.paginate_by))
+
+    def get_paginate_by(self, queryset: QuerySet) -> Optional[int]:
+        return self.PAGE_SIZES.get(self._get_page_size(), self.paginate_by)
+
+    def _get_filter_query(self, *without: str) -> str:
+        """Return the active filters as "type=PLA&", to put in front of another parameter."""
+        query = self.request.GET.copy()
+        for name in ('page', 'per_page', *without):
+            query.pop(name, None)
+        return f'{query.urlencode()}&' if query else ''
+
+    def _get_sort(self) -> Tuple[str, bool]:
+        """Return the chosen column and whether it is descending."""
+        chosen = self.request.GET.get('sort', '')
+        is_descending = chosen.startswith('-')
+        name = chosen[1:] if is_descending else chosen
+        return (name, is_descending) if name in [sort for _, sort, _ in self.COLUMNS] else self.DEFAULT_SORT
+
+    def _get_columns(self) -> List[Dict[str, Any]]:
+        """Describe the column headers: clicking one sorts by it, clicking it again flips the order."""
+        sorted_by, is_descending = self._get_sort()
+        query = self._get_filter_query('sort')
+        return [
+            {
+                'label': label,
+                'is_sorted': name == sorted_by,
+                'is_descending': is_descending,
+                'query': f"{query}sort={'-' if name == sorted_by and not is_descending else ''}{name}",
+            }
+            for label, name, _ in self.COLUMNS
+        ]
+
+    def get_ordering(self) -> List[OrderBy]:
+        """Sort by the chosen column. Spools without a value always come last."""
+        sorted_by, is_descending = self._get_sort()
+        fields = next(fields for _, name, fields in self.COLUMNS if name == sorted_by)
+        expressions = [F(field) if isinstance(field, str) else field for field in fields]
+        return [OrderBy(field, descending=is_descending, nulls_last=True) for field in expressions] + [F('pk').asc()]
 
     def get_queryset(self):
-        queryset = Filament.objects.all()
+        queryset = Filament.objects.order_by(*self.get_ordering())
 
         filament_type = self.request.GET.get('type')
         if filament_type:
@@ -723,6 +811,12 @@ class FilamentListView(LoginRequiredMixin, ListView):
             queryset = queryset.filter(is_loaded_in_ams=True)
         elif loaded == 'no':
             queryset = queryset.filter(is_loaded_in_ams=False)
+        elif loaded == 'depleted':
+            queryset = queryset.filter(depleted_at__isnull=False)
+        elif loaded == 'low':
+            queryset = queryset.filter(Filament.IS_LOW)
+        elif loaded == 'empty':
+            queryset = queryset.filter(Filament.IS_EMPTY)
 
         ams_type = self.request.GET.get('ams_type')
         if ams_type:
@@ -738,12 +832,26 @@ class FilamentListView(LoginRequiredMixin, ListView):
 
         return queryset
 
+    @staticmethod
+    def _get_kilograms_left() -> float:
+        """Add up what is left on all spools in use. A spool without a known weight or percentage adds nothing."""
+        spools = Filament.objects.filter(depleted_at=None, remaining_percent__gt=0)
+        percent_grams = spools.aggregate(total=Sum(F('initial_weight_grams') * F('remaining_percent')))['total'] or 0
+        return percent_grams / PERCENT / GRAMS_PER_KILOGRAM
+
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         context['bambu_run_base_template'] = app_settings.BASE_TEMPLATE
+        context['page_sizes'] = list(self.PAGE_SIZES)
+        context['page_size'] = self._get_page_size()
+        context['columns'] = self._get_columns()
+        context['sort'] = self.request.GET.get('sort', '')
+        context['filter_query'] = self._get_filter_query()
         context['total_spools'] = Filament.objects.count()
         context['loaded_spools'] = Filament.objects.filter(is_loaded_in_ams=True).count()
-        context['low_filaments'] = Filament.objects.filter(remaining_percent__lt=20).count()
+        context['low_filaments'] = Filament.objects.filter(Filament.IS_LOW).count()
+        context['empty_spools'] = Filament.objects.filter(Filament.IS_EMPTY).count()
+        context['kilograms_left'] = self._get_kilograms_left()
         context['filament_types'] = sorted(
             set(Filament.objects.exclude(type__isnull=True).exclude(type='').values_list('type', flat=True))
         )
@@ -813,6 +921,29 @@ class FilamentDeleteView(LoginRequiredMixin, DeleteView):
         return super().delete(request, *args, **kwargs)
 
 
+class FilamentDepleteView(LoginRequiredMixin, View):
+    """Mark a spool as empty, or take the mark off again. The amount the printer reports stays as it is."""
+
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        depleted = request.POST.get('depleted')
+        if depleted not in ('0', '1'):
+            return HttpResponseBadRequest('depleted must be 0 or 1')
+        spool = get_object_or_404(Filament, pk=pk)
+        if spool.is_depleted != (depleted == '1'):
+            # update() leaves the other fields alone, because the collector may be saving this spool right now
+            Filament.objects.filter(pk=pk).update(depleted_at=timezone.now() if depleted == '1' else None)
+        return redirect(f'{self._get_return_url()}#spool-{pk}')
+
+    def _get_return_url(self) -> str:
+        """Return the page the button was pressed on, as long as it is on this site."""
+        page = self.request.POST.get('next', '')
+        if url_has_allowed_host_and_scheme(page, {self.request.get_host()}, self.request.is_secure()):
+            return page
+        return reverse('bambu_run:filament_list')
+
+
 class FilamentDetailView(LoginRequiredMixin, DetailView):
     model = Filament
     template_name = 'bambu_run/filament_detail.html'
@@ -831,6 +962,194 @@ class FilamentDetailView(LoginRequiredMixin, DetailView):
         context['total_consumed_percent'] = total_consumed
 
         return context
+
+
+# ==================== Stock Views ====================
+
+class StockListView(LoginRequiredMixin, TemplateView):
+    """Every product the user owns: sealed boxes next to opened spools"""
+
+    template_name = 'bambu_run/stock_list.html'
+    RECENT_CHANGES = 10
+    #: Sort name and header. The page sorts by itself, so unsaved changes survive it.
+    COLUMNS = [
+        ('product', 'Product'), ('sealed', 'Sealed'), ('opened', 'Opened'), ('total', 'Total'),
+    ]
+
+    def can_edit_stock(self) -> bool:
+        """Whether to show the controls. Override it in projects that have read-only users."""
+        return True
+
+    def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        products = stock.list_products()
+        can_edit = self.can_edit_stock()
+        context.update({
+            'bambu_run_base_template': app_settings.BASE_TEMPLATE,
+            'can_edit_stock': can_edit,
+            'default_brand': app_settings.AUTO_CREATE_BRAND,
+            'products': products,
+            'columns': self.COLUMNS,
+            'total_sealed': sum(product.sealed for product in products),
+            'total_opened': sum(product.opened for product in products),
+            'total_running_out': sum(product.is_running_out for product in products),
+            'filament_types': sorted({product.type for product in products}),
+            'changes': self._get_changes(),
+            'questions': self._get_questions(),
+            'product_options': stock.product_options() if can_edit else [],
+            'existing_types': FilamentType.objects.values_list('type', flat=True).distinct().order_by('type'),
+            'existing_brands': FilamentType.objects.values_list('brand', flat=True).distinct().order_by('brand'),
+        })
+        return context
+
+    def _get_changes(self) -> List[StockChange]:
+        shown = [StockChange.Status.APPLIED, StockChange.Status.UNDONE]
+        changes = list(
+            StockChange.objects.filter(status__in=shown, stock__isnull=False)
+            .select_related('stock__filament_color', 'filament')[:self.RECENT_CHANGES]
+        )
+        for change in changes:
+            change.name = stock.color_product_name(change.stock.filament_color)
+        return changes
+
+    def _get_questions(self) -> List[StockChange]:
+        questions = list(
+            StockChange.objects.filter(status=StockChange.Status.PENDING, filament__isnull=False)
+            .select_related('filament')
+        )
+        for question in questions:
+            question.options = stock.similar_stock(question.filament)
+            for option in question.options:
+                option.name = stock.color_product_name(option.filament_color)
+        return [question for question in questions if question.options]
+
+
+class StockAddView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest) -> HttpResponse:
+        form = StockAddForm(request.POST)
+        if not form.is_valid():
+            return JsonResponse({'errors': form.errors}, status=400)
+        form.save()
+        return redirect('bambu_run:stock_list')
+
+
+class StockApplyView(LoginRequiredMixin, View):
+    """Save the changed counts of the Stock page together. Every field is a product key with its change."""
+
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest) -> HttpResponse:
+        changes = {name: value for name, value in request.POST.items() if name != 'csrfmiddlewaretoken'}
+        try:
+            apply_stock_changes(changes)
+        except ValidationError as error:
+            return JsonResponse({'errors': {'changes': error.messages}}, status=400)
+        return redirect('bambu_run:stock_list')
+
+
+class StockOpenView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        get_object_or_404(FilamentStock, pk=pk)
+        stock.open_box(pk)
+        return redirect('bambu_run:stock_list')
+
+
+class StockUndoView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        stock.undo_change(pk)
+        return redirect('bambu_run:stock_list')
+
+
+class StockAnswerView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        answer = request.POST.get('stock', '')
+        stock.answer_question(pk, int(answer) if answer.isdecimal() else None)
+        return redirect('bambu_run:stock_list')
+
+
+# ==================== Spotlight Views ====================
+
+class SpotlightView(LoginRequiredMixin, TemplateView):
+    """What the prints and spools tell, one chart at a time. The user picks the charts."""
+
+    template_name = 'bambu_run/spotlight.html'
+
+    def can_edit_spotlight(self) -> bool:
+        """Whether to show the controls. Override it in projects that have read-only users."""
+        return True
+
+    def get_context_data(self, **kwargs: Any) -> Dict[str, Any]:
+        context = super().get_context_data(**kwargs)
+        charts = list(SpotlightChart.objects.all())
+        context.update({
+            'bambu_run_base_template': app_settings.BASE_TEMPLATE,
+            'can_edit_spotlight': self.can_edit_spotlight(),
+            'charts': charts,
+            'panels': spotlight.build_panels(charts, timezone.now()),
+            'starters': spotlight.DEFAULT_CHARTS,
+        })
+        return context
+
+
+class SpotlightPreviewView(LoginRequiredMixin, View):
+    """Draw a chart that isn't saved, and tell what else can be chosen."""
+
+    http_method_names = ['get']
+
+    def get(self, request: HttpRequest) -> JsonResponse:
+        options = spotlight.clean_options(request.GET)
+        title = request.GET.get('title', '').strip()
+        return JsonResponse({
+            'options': options,
+            'choices': spotlight.get_choices(options),
+            'panel': spotlight.build_panel(options, FilamentData([options], timezone.now()), title),
+        })
+
+
+class SpotlightSaveView(LoginRequiredMixin, View):
+    """Add a chart, or change one if there is a ``pk``."""
+
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: Optional[int] = None) -> HttpResponse:
+        chart = get_object_or_404(SpotlightChart, pk=pk) if pk else None
+        form = SpotlightChartForm(request.POST, instance=chart)
+        if not form.is_valid():
+            return JsonResponse({'errors': form.errors}, status=400)
+        return redirect(f"{reverse('bambu_run:spotlight')}#spot-{form.save().pk}")
+
+
+class SpotlightMoveView(LoginRequiredMixin, View):
+    """Move a chart one place up or down."""
+
+    http_method_names = ['post']
+
+    @transaction.atomic
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        chart = get_object_or_404(SpotlightChart, pk=pk)
+        charts = list(SpotlightChart.objects.select_for_update())
+        place = charts.index(chart)
+        charts.insert(max(place + (1 if request.POST.get('to') == 'down' else -1), 0), charts.pop(place))
+        for position, moved in enumerate(charts):
+            moved.position = position
+        SpotlightChart.objects.bulk_update(charts, ['position'])
+        return redirect(f"{reverse('bambu_run:spotlight')}#spot-{pk}")
+
+
+class SpotlightRemoveView(LoginRequiredMixin, View):
+    http_method_names = ['post']
+
+    def post(self, request: HttpRequest, pk: int) -> HttpResponse:
+        get_object_or_404(SpotlightChart, pk=pk).delete()
+        return redirect('bambu_run:spotlight')
 
 
 # ==================== FilamentColor Views ====================
@@ -918,6 +1237,12 @@ class FilamentColorDeleteView(LoginRequiredMixin, DeleteView):
     def delete(self, request, *args, **kwargs):
         messages.success(request, f"Color '{self.get_object().color_name}' deleted successfully!")
         return super().delete(request, *args, **kwargs)
+
+    def form_valid(self, form):
+        try:
+            return super().form_valid(form)
+        except ProtectedError:
+            return self.render_to_response(self.get_context_data(form=form, has_stock=True))
 
 
 # ==================== FilamentType Views ====================

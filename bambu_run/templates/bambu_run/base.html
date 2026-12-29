@@ -67,12 +67,7 @@
                     3D Printer
                 </a>
             </li>
-            <li class="nav-item">
-                <a class="nav-link" href="{% url 'bambu_run:filament_list' %}">
-                    <i class="nav-icon bi bi-vinyl"></i>
-                    Filament Inventory
-                </a>
-            </li>
+            {% include 'bambu_run/_filament_nav.html' %}
         </ul>
         <div class="sidebar-footer border-top d-flex">
             <button class="sidebar-toggler" type="button"></button>

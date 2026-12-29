@@ -1,0 +1,3 @@
+White Marble	#F7F3F0
+Red Granite	#AD4E38
+Red Granite	#CC330A

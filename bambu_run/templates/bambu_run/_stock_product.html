@@ -1,0 +1,54 @@
+{# One product, with its opened spools in the row below. filament_stock.js draws the count, so it can show unsaved changes. #}
+<tr class="stock-product" data-stock-row="{{ product.key }}" data-name="{{ product.name }}" data-type="{{ product.type }}" data-text="{{ product.name }} {{ product.brand }} {{ product.type }}"
+    data-sort-product="{{ product.color_name|lower }}" data-material="{{ product.material|lower }}" data-sealed="{{ product.sealed }}" data-opened="{{ product.opened }}"{% if product.is_running_out %} data-running-out{% endif %}>
+    <td class="align-middle">
+        {% if product.spools %}
+        <button type="button" class="stock-name" data-stock-toggle aria-expanded="true">
+            <span class="stock-swatch stock-swatch-sm {% if product.is_transparent %}stock-swatch-clear{% endif %}" {% if not product.is_transparent %}style="background-color: {{ product.hex|default:'#999' }}"{% endif %}></span>
+            {{ product.color_name }}{% if not product.is_automatic %} <small>{{ product.brand }}</small>{% endif %}
+            <i class="bi bi-chevron-right"></i>
+        </button>
+        {% else %}
+        <span class="stock-name">
+            <span class="stock-swatch stock-swatch-sm {% if product.is_transparent %}stock-swatch-clear{% endif %}" {% if not product.is_transparent %}style="background-color: {{ product.hex|default:'#999' }}"{% endif %}></span>
+            {{ product.color_name }}{% if not product.is_automatic %} <small>{{ product.brand }}</small>{% endif %}
+        </span>
+        {% endif %}
+        {% if can_edit_stock and product.sealed and not product.is_automatic %}
+        <form method="post" action="{% url 'bambu_run:stock_open' product.stock.pk %}" class="d-inline ms-3" data-stock-form>
+            {% csrf_token %}
+            <button type="button" class="btn btn-sm btn-link py-0" data-ask>I opened one</button>
+            <span data-ask-confirm hidden>
+                <button type="submit" class="btn btn-sm btn-primary py-0">Yes, 1 box opened</button>
+                <button type="button" class="btn btn-sm btn-outline-secondary py-0" data-ask-cancel>Cancel</button>
+            </span>
+        </form>
+        {% endif %}
+    </td>
+    <td class="align-middle">
+        <span class="stock-stepper">
+            {% if can_edit_stock and product.can_be_stocked %}
+            <button type="button" data-stock-step="-1" aria-label="One less {{ product.name }}">&minus;</button>
+            <span data-stock-sealed>{{ product.sealed }}</span>
+            <button type="button" data-stock-step="1" aria-label="One more {{ product.name }}">+</button>
+            {% else %}
+            <span data-stock-sealed>{{ product.sealed }}</span>
+            {% endif %}
+        </span>
+    </td>
+    <td class="align-middle{% if not product.opened %} stock-zero{% endif %}">{{ product.opened }}</td>
+    <td class="align-middle fw-semibold" data-stock-total>{{ product.total }}</td>
+</tr>
+{% if product.spools %}
+<tr class="stock-spools">
+    <td colspan="4">
+        {% for spool in product.spools %}
+        <a href="{% url 'bambu_run:filament_detail' spool.pk %}">
+            {% include 'bambu_run/_remaining.html' with filament=spool %}
+            <span>{% if spool.is_loaded_in_ams %}{{ spool.ams_type|default:"AMS" }} · Tray {{ spool.current_tray_id }}{% else %}Storage{% endif %}</span>
+            <span class="stock-serial">{% if spool.tray_uuid %}{{ spool.tray_uuid|slice:":8" }}{% endif %}</span>
+        </a>
+        {% endfor %}
+    </td>
+</tr>
+{% endif %}

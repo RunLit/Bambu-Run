@@ -27,42 +27,30 @@
         {% endif %}
     </div>
 
+    {% include 'bambu_run/_filament_tabs.html' with active='spools' %}
+
     <!-- Summary Cards -->
-    <div class="row g-3 mb-4">
-        <div class="col-md-4">
-            <div class="card infra-card-info">
-                <div class="card-body">
-                    <div class="stat-label">Total Spools</div>
-                    <div class="stat-value">{{ total_spools }}</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card infra-card-success">
-                <div class="card-body">
-                    <div class="stat-label">Loaded in AMS</div>
-                    <div class="stat-value">{{ loaded_spools }}</div>
-                </div>
-            </div>
-        </div>
-        <div class="col-md-4">
-            <div class="card infra-card-warning">
-                <div class="card-body">
-                    <div class="stat-label">Low Filament (&lt;20%)</div>
-                    <div class="stat-value">{{ low_filaments }}</div>
-                </div>
-            </div>
-        </div>
+    <div class="summary-cards">
+        {% with active=request.GET.loaded kilograms=kilograms_left|floatformat:1 %}
+        {% include 'bambu_run/_summary_card.html' with color='info' label='Total Spools' value=total_spools %}
+        {% if kilograms_left %}
+        {% include 'bambu_run/_summary_card.html' with color='info' label='Filament Left' value=kilograms|add:' kg' %}
+        {% endif %}
+        {% include 'bambu_run/_summary_card.html' with color='success' label='Loaded in AMS' value=loaded_spools filter='yes' %}
+        {% include 'bambu_run/_summary_card.html' with color='warning' label='Low (<20%)' value=low_filaments filter='low' %}
+        {% include 'bambu_run/_summary_card.html' with color='neutral' label='Empty' value=empty_spools filter='empty' %}
+        {% endwith %}
     </div>
 
     <!-- Filters -->
     <div class="card mb-4">
         <div class="card-body">
             <form method="get" class="row g-3">
+                {% if sort %}<input type="hidden" name="sort" value="{{ sort }}">{% endif %}
                 <div class="col-md-3">
                     <input type="text" name="search" class="form-control" placeholder="Search..." value="{{ request.GET.search }}">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md">
                     <select name="type" class="form-select">
                         <option value="">All Types</option>
                         {% for type in filament_types %}
@@ -70,14 +58,17 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md">
                     <select name="loaded" class="form-select">
                         <option value="">All Spools</option>
                         <option value="yes" {% if request.GET.loaded == 'yes' %}selected{% endif %}>Loaded in AMS</option>
                         <option value="no" {% if request.GET.loaded == 'no' %}selected{% endif %}>Not Loaded</option>
+                        <option value="low" {% if request.GET.loaded == 'low' %}selected{% endif %}>Low (&lt;20%)</option>
+                        <option value="empty" {% if request.GET.loaded == 'empty' %}selected{% endif %}>Empty</option>
+                        <option value="depleted" {% if request.GET.loaded == 'depleted' %}selected{% endif %}>Depleted</option>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md">
                     <select name="ams_type" class="form-select">
                         <option value="">All AMS Types</option>
                         {% for at in ams_type_choices %}
@@ -85,9 +76,17 @@
                         {% endfor %}
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md-auto">
                     <button type="submit" class="btn btn-secondary">Filter</button>
                     <a href="{% url 'bambu_run:filament_list' %}" class="btn btn-outline-secondary">Reset</a>
+                </div>
+                <div class="col-md-auto ms-md-auto">
+                    <!-- Remembered in this browser -->
+                    <select name="per_page" class="form-select" aria-label="Spools per page" onchange="this.form.submit()">
+                        {% for size in page_sizes %}
+                        <option value="{{ size }}"{% if size == page_size %} selected{% endif %}>{% if size == 'all' %}Show all{% else %}{{ size }} per page{% endif %}</option>
+                        {% endfor %}
+                    </select>
                 </div>
             </form>
         </div>
@@ -97,24 +96,20 @@
     <div class="card">
         <div class="card-body">
             <div class="table-responsive">
-                <table class="table table-hover">
+                <table class="table table-hover table-sm text-nowrap">
                     <thead>
                         <tr>
-                            <th class="align-middle">SN</th>
-                            <th class="align-middle">Color</th>
-                            <th class="align-middle">Brand</th>
-                            <th class="align-middle">Type</th>
-                            <th class="align-middle">Sub Type</th>
-                            <th class="align-middle">Remaining</th>
-                            <th class="align-middle">Location</th>
-                            <th class="align-middle">Created By</th>
-                            <th class="align-middle">Last Used</th>
+                            {% for column in columns %}
+                            <th class="align-middle"{% if column.is_sorted %} aria-sort="{% if column.is_descending %}descending{% else %}ascending{% endif %}"{% endif %}>
+                                <a href="?{{ column.query }}" class="text-reset text-decoration-none">{{ column.label }}<i class="bi {% if not column.is_sorted %}bi-chevron-expand opacity-50{% elif column.is_descending %}bi-chevron-down{% else %}bi-chevron-up{% endif %} small ms-1"></i></a>
+                            </th>
+                            {% endfor %}
                             <th class="align-middle">Actions</th>
                         </tr>
                     </thead>
                     <tbody>
                         {% for filament in filaments %}
-                        <tr>
+                        <tr id="spool-{{ filament.pk }}"{% if filament.is_depleted %} class="spool-depleted"{% endif %}>
                             <td class="align-middle">
                                 {% if filament.tray_uuid %}
                                     <span class="font-monospace small"
@@ -148,12 +143,11 @@
                                 {% endif %}
                             </td>
                             <td class="align-middle">
-                                <div class="progress" style="height: 20px;">
-                                    <div class="progress-bar {% if filament.remaining_percent < 20 %}bg-danger{% elif filament.remaining_percent < 50 %}bg-warning{% else %}bg-success{% endif %}"
-                                         style="width: {{ filament.remaining_percent }}%;">
-                                        {{ filament.remaining_percent }}%
-                                    </div>
-                                </div>
+                                {% if filament.is_depleted %}
+                                <span class="badge bg-dark" title="Marked {{ filament.depleted_at|date:"Y-m-d H:i" }}. The printer reports {{ filament.percent_left|default_if_none:"?" }}%.">Depleted</span>
+                                {% else %}
+                                {% include 'bambu_run/_remaining.html' %}
+                                {% endif %}
                             </td>
                             <td class="align-middle">
                                 {% if filament.is_loaded_in_ams %}
@@ -173,11 +167,12 @@
                                     <span class="badge bg-secondary">Manual</span>
                                 {% endif %}
                             </td>
-                            <td class="align-middle">{{ filament.last_used|date:"Y-m-d H:i"|default:"Never" }}</td>
-                            <td class="align-middle">
+                            <td class="align-middle"{% if filament.last_used %} title="{{ filament.last_used|date:"Y-m-d H:i" }}"{% endif %}>{{ filament.last_used|date:"Y-m-d"|default:"Never" }}</td>
+                            <td class="align-middle spool-actions">
                                 <a href="{% url 'bambu_run:filament_detail' filament.pk %}" class="btn btn-sm btn-info">View</a>
                                 {% if not is_basic_user %}
                                 <a href="{% url 'bambu_run:filament_update' filament.pk %}" class="btn btn-sm btn-warning">Edit</a>
+                                {% include 'bambu_run/_deplete_button.html' with size='btn-sm' %}
                                 {% endif %}
                             </td>
                         </tr>
@@ -195,15 +190,15 @@
             <nav>
                 <ul class="pagination justify-content-center">
                     {% if page_obj.has_previous %}
-                    <li class="page-item"><a class="page-link" href="?page=1">First</a></li>
-                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.previous_page_number }}">Previous</a></li>
+                    <li class="page-item"><a class="page-link" href="?{{ filter_query }}page=1">First</a></li>
+                    <li class="page-item"><a class="page-link" href="?{{ filter_query }}page={{ page_obj.previous_page_number }}">Previous</a></li>
                     {% endif %}
 
                     <li class="page-item active"><span class="page-link">{{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span></li>
 
                     {% if page_obj.has_next %}
-                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.next_page_number }}">Next</a></li>
-                    <li class="page-item"><a class="page-link" href="?page={{ page_obj.paginator.num_pages }}">Last</a></li>
+                    <li class="page-item"><a class="page-link" href="?{{ filter_query }}page={{ page_obj.next_page_number }}">Next</a></li>
+                    <li class="page-item"><a class="page-link" href="?{{ filter_query }}page={{ page_obj.paginator.num_pages }}">Last</a></li>
                     {% endif %}
                 </ul>
             </nav>
@@ -211,15 +206,18 @@
         </div>
     </div>
 </div>
+{% include 'bambu_run/_deplete_dialog.html' %}
 {% endblock %}
 
 {% block extra_js %}
+<script src="{% static 'bambu_run/js/data-ask.js' %}"></script>
+<script src="{% static 'bambu_run/js/deplete.js' %}"></script>
 <script>
     // Enable Bootstrap tooltips for SN hover
     document.addEventListener('DOMContentLoaded', function() {
         var tooltipTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="tooltip"]'));
         var tooltipList = tooltipTriggerList.map(function (tooltipTriggerEl) {
-            return new bootstrap.Tooltip(tooltipTriggerEl);
+            return new coreui.Tooltip(tooltipTriggerEl);
         });
     });
 </script>

@@ -31,6 +31,11 @@
     color: #fff;
 }
 
+.infra-card-neutral {
+    background: var(--cui-secondary-bg);
+    color: var(--cui-body-color);
+}
+
 /* Dark mode adjustments */
 [data-coreui-theme="dark"] .infra-card-warning {
     background: linear-gradient(135deg, #ffb300 0%, #ff8f00 100%);
@@ -138,4 +143,364 @@
 
 .ams-badge-bg- {
     border-left: 3px solid var(--ams-group-border-color);
+}
+
+/* Small cards above the Spools and Stock tables */
+.summary-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 1rem;
+    margin-bottom: 1.5rem;
+}
+
+.summary-cards .card {
+    min-width: 170px;
+}
+
+/* Cards that filter the list. The one in use has an outline. */
+.summary-cards a.card,
+.summary-cards button.card {
+    align-items: stretch;
+    padding: 0;
+    text-decoration: none;
+}
+
+.summary-cards a.card:hover,
+.summary-cards button.card:hover {
+    filter: brightness(1.1);
+}
+
+.summary-cards .card[aria-current="true"],
+.summary-cards .card[aria-pressed="true"] {
+    outline: 2px solid var(--cui-body-color);
+    outline-offset: 2px;
+}
+
+.summary-cards .card-body {
+    display: flex;
+    align-items: baseline;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 0.4rem 1.1rem;
+}
+
+.summary-cards .stat-value {
+    font-size: 1.4rem;
+    line-height: 1.3;
+}
+
+.summary-cards .stat-label {
+    font-size: 0.75rem;
+}
+
+@media (max-width: 575.98px) {
+    .summary-cards {
+        gap: 0.5rem;
+    }
+
+    .summary-cards .card {
+        flex: 1 1 22%;
+        min-width: 0;
+    }
+
+    /* Five cards: three and two */
+    .summary-cards:has(> :nth-child(5)) > .card {
+        flex-basis: 28%;
+    }
+
+    .summary-cards .stat-value {
+        white-space: nowrap;
+    }
+
+    .summary-cards .card-body {
+        flex-direction: column;
+        align-items: center;
+        gap: 0;
+        padding: 0.4rem 0.25rem;
+        text-align: center;
+    }
+
+    .summary-cards .stat-label {
+        font-size: 0.65rem;
+        letter-spacing: 0;
+    }
+}
+
+/* What is left on a spool. The number stands next to the bar, so it is never cut off. */
+.percent {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.percent-bar {
+    flex: none;
+    width: 80px;
+    height: 4px;
+    border-radius: 2px;
+    overflow: hidden;
+    background: var(--cui-secondary-bg);
+}
+
+.percent-bar span {
+    display: block;
+    height: 100%;
+}
+
+.percent-text {
+    flex: none;
+    width: 5ch;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* The table of spools is full: keep this column as narrow as it was */
+tr[id^="spool-"] .percent-bar {
+    width: 56px;
+    height: 6px;
+}
+
+tr[id^="spool-"] .percent-text {
+    width: 4.5ch;
+}
+
+.percent-wide .percent-bar {
+    flex: 1;
+    height: 8px;
+    border-radius: 4px;
+}
+
+/* Stock page */
+.stock-swatch {
+    display: inline-block;
+    flex: none;
+    width: 30px;
+    height: 30px;
+    border-radius: 4px;
+    border: 1px solid #ddd;
+}
+
+.stock-swatch-sm {
+    width: 20px;
+    height: 20px;
+}
+
+.stock-swatch-clear {
+    background: repeating-conic-gradient(#ccc 0% 25%, #fff 0% 50%) 0 0/10px 10px;
+}
+
+.stock-toolbar {
+    position: sticky;
+    top: 0; /* filament_stock.js puts it right below the page header */
+    z-index: 5;
+}
+
+.stock-table {
+    --stock-indent: 2rem; /* each level sits this much further in: material, product, spool */
+}
+
+.stock-table th:first-child {
+    width: 40%;
+}
+
+.stock-table .stock-product > td:first-child {
+    padding-left: var(--stock-indent);
+}
+
+.stock-table [data-stock-sort] button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font-weight: inherit;
+}
+
+.stock-material > * {
+    padding-block: 0.4rem !important;
+    background: var(--cui-tertiary-bg) !important;
+    font-weight: 600;
+}
+
+.stock-material .stock-name {
+    font-weight: inherit;
+}
+
+.stock-material .stock-stepper {
+    padding-left: 32px; /* in line with the counts between - and + */
+}
+
+/* A product and its spools read as one row */
+.stock-product:has(+ .stock-spools:not([hidden])) > td {
+    border-bottom-width: 0;
+}
+
+.stock-name {
+    display: inline-flex;
+    vertical-align: middle;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    text-align: left;
+}
+
+.stock-name small,
+.stock-name .bi {
+    color: var(--cui-secondary-color);
+}
+
+.stock-name .bi {
+    font-size: 0.7rem;
+    transition: transform 0.15s;
+}
+
+.stock-name[aria-expanded="true"] .bi {
+    transform: rotate(90deg);
+}
+
+.stock-zero {
+    opacity: 0.35;
+}
+
+.stock-stepper {
+    display: inline-flex;
+    align-items: center;
+}
+
+.stock-stepper span {
+    width: 2.25rem;
+    border-radius: 4px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.stock-stepper .stock-changed {
+    background: var(--cui-primary);
+    color: #fff;
+}
+
+.stock-stepper button {
+    width: 32px;
+    height: 32px;
+    border: 0;
+    border-radius: 4px;
+    background: none;
+    color: var(--cui-secondary-color);
+    font-size: 1.1rem;
+    line-height: 1;
+}
+
+.stock-stepper button:hover:not(:disabled) {
+    background: var(--cui-secondary-bg);
+    color: var(--cui-body-color);
+}
+
+.stock-stepper button:disabled {
+    opacity: 0.25;
+}
+
+.stock-table .stock-spools td {
+    padding: 0 0 0.5rem calc(2 * var(--stock-indent));
+}
+
+.stock-spools a {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    padding: 0.15rem 0;
+    color: var(--cui-secondary-color);
+    font-size: 0.875rem;
+    text-decoration: none;
+}
+
+.stock-spools a:hover {
+    color: var(--cui-body-color);
+}
+
+.stock-serial {
+    font-family: var(--cui-font-monospace);
+    opacity: 0.6;
+}
+
+.stock-options {
+    max-height: 232px;
+    overflow: auto;
+}
+
+.stock-options .stock-create {
+    position: sticky;
+    bottom: 0;
+    color: var(--cui-link-color);
+}
+
+/* Spools marked as depleted: faded, with the buttons still at full strength */
+.spool-depleted > td:not(:last-child) {
+    opacity: 0.55;
+}
+
+tr[id^="spool-"] {
+    scroll-margin-top: 40vh;
+}
+
+.spool-actions .btn {
+    --cui-btn-padding-x: 0.35rem;
+}
+
+/* While Undo asks for confirmation, make room by hiding View and Edit */
+.spool-actions:has([data-ask-confirm]:not([hidden])) > a {
+    display: none;
+}
+
+@media (max-width: 767.98px) {
+    .stock-toolbar {
+        position: static;
+    }
+
+    /* Keep the count and its buttons on the screen */
+    .stock-table {
+        --stock-indent: 0.9rem;
+        white-space: normal !important;
+    }
+
+    .stock-table th:first-child {
+        width: auto;
+    }
+
+    .stock-table i.bi-chevron-expand {
+        display: none;
+    }
+
+    .stock-table > :not(caption) > * > * {
+        padding-inline: 0.1rem;
+    }
+
+    .stock-spools .percent-bar {
+        width: 40px;
+    }
+
+    .stock-name {
+        gap: 0.35rem;
+    }
+
+    .stock-stepper button {
+        width: 24px;
+    }
+
+    .stock-stepper span {
+        width: 1.75rem;
+    }
+
+    .stock-material .stock-stepper {
+        padding-left: 24px;
+    }
+
+    .stock-product > :nth-child(4),
+    .stock-material > :nth-child(4),
+    .stock-table th:nth-child(4),
+    .stock-serial {
+        display: none;
+    }
 }
