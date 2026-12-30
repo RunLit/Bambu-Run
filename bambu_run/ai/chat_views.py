@@ -2,11 +2,13 @@
 
 import json
 from typing import Any, Dict, Iterator, List, Optional
+from zoneinfo import ZoneInfo
 
 from django.db import DatabaseError
 from django.http import HttpRequest, HttpResponse, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.text import slugify
 
 from ..conf import app_settings
@@ -16,6 +18,8 @@ from .services import SERVICES
 from .views import SuperuserView
 
 MAX_TEXT_LENGTH = 20_000
+#: Headings in the list of chats, with the most days ago each goes
+PERIODS = ((0, "Today"), (1, "Yesterday"), (7, "Last 7 days"), (30, "Last 30 days"))
 
 
 class ChatPageView(SuperuserView):
@@ -41,11 +45,22 @@ class ChatView(ChatPageView):
         chat = self.get_chat(pk) if pk else None
         return render(request, self.template_name, {
             "bambu_run_base_template": app_settings.BASE_TEMPLATE,
-            "chats": Chat.objects.filter(user=request.user),
+            "chats": self._get_chats(request),
             "chat": chat,
             "services": services,
             "history": self._describe(chat) if chat else {"messages": [], "waiting": []},
         })
+
+    @staticmethod
+    def _get_chats(request: HttpRequest) -> List[Chat]:
+        """Return the chats of the user, the last used first, each with a ``period`` as the heading in the list."""
+        zone = ZoneInfo(app_settings.TIMEZONE)
+        today = timezone.localdate(timezone=zone)
+        chats = list(Chat.objects.filter(user=request.user))
+        for chat in chats:
+            days = (today - timezone.localdate(chat.updated_at, zone)).days
+            chat.period = next((name for limit, name in PERIODS if days <= limit), "Older")
+        return chats
 
     @staticmethod
     def _describe(chat: Chat) -> Dict[str, List[Dict[str, Any]]]:

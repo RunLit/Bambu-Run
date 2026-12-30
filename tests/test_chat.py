@@ -368,6 +368,14 @@ def test_only_superusers_can_chat(client, django_user_model):
     assert "AI Chat" not in client.get("/").content.decode()
 
 
+def test_chats_are_listed_by_day(client, owner):
+    for days in (0, 1, 5, 20, 90):
+        chat = Chat.objects.create(user=owner, title=f"{days} days ago")
+        Chat.objects.filter(pk=chat.pk).update(updated_at=timezone.now() - timedelta(days=days))
+    chats = client.get("/chat/").context["chats"]
+    assert [chat.period for chat in chats] == ["Today", "Yesterday", "Last 7 days", "Last 30 days", "Older"]
+
+
 def test_the_page_escapes_what_was_said(client, owner):
     chat = Chat.objects.create(user=owner, title="</script><script>alert(1)</script>")
     chat.messages.create(role="user", text="</script><script>alert(2)</script>")

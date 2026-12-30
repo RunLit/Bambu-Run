@@ -112,6 +112,14 @@ def test_a_failed_answer_can_be_tried_again(page, replies):
     assert Chat.objects.get().messages.count() == 2
 
 
+def test_a_long_title_stays_in_its_column(page, replies):
+    replies.append(Reply("Hello."))
+    say(page, "Which of my filaments did I use the most this year, and how much of it is left?")
+    link = page.locator(".chat-list .nav-link").bounding_box()
+    column, chat = page.locator(".chat-list").bounding_box(), page.locator(".chat-main").bounding_box()
+    assert link["x"] + link["width"] < column["x"] + column["width"] <= chat["x"] + 1
+
+
 def test_delete_asks_first(page, replies):
     replies.append(Reply("Hello."))
     say(page, "Hi")

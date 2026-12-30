@@ -2,14 +2,10 @@
 (() => {
     const { render, make } = window.bambuMarkdown;
     const log = document.getElementById('chat-log');
+    const pane = document.getElementById('chat-scroll');
     const form = document.getElementById('chat-form');
     const start = document.getElementById('chat-start');
     const history = JSON.parse(document.getElementById('chat-history').textContent);
-
-    document.getElementById('chat-list-toggle').addEventListener('click', event => {
-        const isOpen = document.getElementById('chat-list').classList.toggle('is-open');
-        event.currentTarget.setAttribute('aria-expanded', String(isOpen));
-    });
 
     // ---------- showing ----------
 
@@ -18,10 +14,11 @@
 
     /** Adds to the log, and stays at the end if the reader is there. */
     const show = element => {
-        const isAtEnd = window.innerHeight + window.scrollY > document.body.scrollHeight - 150;
+        const isAtEnd = pane.scrollTop + pane.clientHeight > pane.scrollHeight - 150;
         if (element) log.append(element);
-        if (isAtEnd) window.scrollTo({ top: document.body.scrollHeight });
+        if (isAtEnd) scrollToEnd();
     };
+    const scrollToEnd = () => { pane.scrollTop = pane.scrollHeight; };
 
     const showUser = text => show(make('div', 'chat-user', text));
 
@@ -73,20 +70,29 @@
         step.append(make('pre', '', answer ? JSON.stringify(answer, null, 1) : result.text));
     });
 
+    /** A dot in the color, for a value like #FF6A13 */
+    const swatch = value => {
+        if (!/^#?[0-9a-f]{6}$/i.test(value)) return [];
+        const dot = make('span', 'chat-swatch');
+        dot.style.background = `#${String(value).replace('#', '')}`;
+        return [dot];
+    };
+
     const showConfirm = calls => {
         const adds = calls.filter(call => call.is_add);
         const items = adds.map(call => {
             const values = Object.entries(call.arguments || {}).flatMap(([key, value]) => [
                 make('dt', '', key.replaceAll('_', ' ')),
-                make('dd', '', typeof value === 'object' ? JSON.stringify(value) : String(value))]);
+                make('dd', '', ...swatch(value), typeof value === 'object' ? JSON.stringify(value) : String(value))]);
             const box = make('input', 'form-check-input');
             Object.assign(box, { type: 'checkbox', checked: true, value: call.id, hidden: adds.length === 1 });
-            const label = make('label', 'fw-semibold d-block mb-1', box, ` ${name(call)}`);
-            return make('div', 'mb-3', label, make('dl', '', ...values));
+            const label = make('label', '', box, adds.length === 1 ? '' : ` ${name(call)}`);
+            return make('div', '', ...(adds.length === 1 ? [] : [label]), make('dl', '', ...values));
         });
         const yes = make('button', 'btn btn-primary', 'Add');
         const no = make('button', 'btn btn-outline-secondary', 'Cancel');
-        const card = make('div', 'card chat-confirm', make('div', 'card-body', ...items, make('div', 'd-flex gap-2', yes, no)));
+        const title = make('h2', '', adds.length === 1 ? `${name(adds[0])}?` : `Add these ${adds.length}?`);
+        const card = make('div', 'chat-confirm', title, ...items, make('div', 'd-flex gap-2', yes, no));
         const decide = ids => {
             card.remove();
             showCalls(calls);
@@ -99,10 +105,10 @@
         show(card);
     };
 
-    const showError = (text, canRetry = true) => {
-        const alert = make('div', 'alert alert-danger mb-0 d-flex align-items-center gap-3', make('span', 'me-auto', text));
+    const showError = (text, { canRetry = true, color = 'danger' } = {}) => {
+        const alert = make('div', `alert alert-${color} mb-0 d-flex align-items-center gap-3`, make('span', 'me-auto', text));
         if (canRetry) {
-            const button = make('button', 'btn btn-sm btn-outline-danger', 'Try again');
+            const button = make('button', `btn btn-sm btn-${color} text-nowrap`, 'Try again');
             button.type = 'button';
             button.addEventListener('click', () => { alert.remove(); send({}); });
             alert.append(button);
@@ -155,7 +161,7 @@
             const isStream = (response.headers.get('Content-Type') || '').startsWith('application/x-ndjson');
             if (!response.ok || !isStream) {
                 const problem = await response.json().catch(() => ({}));
-                showError(problem.error || 'That didn\'t work. Load the page again, and log in if it asks.', false);
+                showError(problem.error || 'That didn\'t work. Load the page again, and log in if it asks.', { canRetry: false });
                 return;
             }
             await readLines(response, event => {
@@ -164,7 +170,8 @@
             });
         } catch (error) {
             isBroken = true;
-            showError(error.name === 'AbortError' ? 'Stopped.' : 'The connection was lost.');
+            if (error.name === 'AbortError') showError('Stopped.', { color: 'secondary' });
+            else showError('The connection was lost.');
         } finally {
             wait.remove();
             setBusy(false);
@@ -175,7 +182,7 @@
     };
 
     const setBusy = isBusy => {
-        form.querySelector('[type=submit]').disabled = isBusy;
+        form.querySelector('[type=submit]').hidden = isBusy;
         document.getElementById('chat-stop').hidden = !isBusy;
         if (!isBusy) form.elements.text.focus();
     };
@@ -186,7 +193,7 @@
         // What waited for an answer is cancelled by saying something else
         log.querySelectorAll('.chat-confirm, .alert').forEach(element => element.remove());
         showUser(text.trim());
-        window.scrollTo({ top: document.body.scrollHeight });
+        scrollToEnd();
         form.elements.text.value = '';
         send({ text });
     };
@@ -205,9 +212,9 @@
     if (!form) return;
     if (history.waiting.some(call => call.is_add)) showConfirm(history.waiting);
     else if (history.waiting.length || history.messages.length && history.messages.at(-1).role !== 'assistant') {
-        showError('This chat has no answer yet.');
+        showError('This chat has no answer yet.', { color: 'secondary' });
     }
-    window.scrollTo({ top: document.body.scrollHeight });
+    scrollToEnd();
 
     const KEY = 'bambu-run-chat-service';
     const service = form.elements.service;
@@ -222,5 +229,8 @@
         form.requestSubmit();
     });
     document.getElementById('chat-stop').addEventListener('click', () => running.abort());
-    start.addEventListener('click', event => { if (event.target.matches('button')) say(event.target.textContent); });
+    start.addEventListener('click', event => {
+        const example = event.target.closest('button');
+        if (example) say(example.textContent);
+    });
 })();

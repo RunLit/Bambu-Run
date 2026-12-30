@@ -9,60 +9,78 @@
 
 {% block content %}
 {% url 'bambu_run:settings' as settings_url %}
-<div class="container-fluid chat-page">
-    <aside class="chat-list" id="chat-list">
-        <a class="btn btn-primary w-100 mb-2" href="{% url 'bambu_run:chat' %}"><i class="bi bi-plus-lg"></i> New chat</a>
-        <nav class="nav flex-column" aria-label="Your chats">
-            {% for other in chats %}
-            <a class="nav-link text-truncate{% if other == chat %} active{% endif %}" href="{% url 'bambu_run:chat' other.pk %}" title="{{ other.title }}">{{ other.title }}</a>
+<div class="chat-page">
+    <aside class="offcanvas-lg offcanvas-start chat-list" id="chat-list" tabindex="-1" aria-label="Your chats">
+        <a class="chat-new" href="{% url 'bambu_run:chat' %}"><i class="bi bi-pencil-square"></i> New chat</a>
+        <nav class="chat-links">
+            {% regroup chats by period as periods %}
+            {% for period in periods %}
+            <h2>{{ period.grouper }}</h2>
+            {% for other in period.list %}
+            <a class="nav-link{% if other == chat %} active{% endif %}" href="{% url 'bambu_run:chat' other.pk %}" title="{{ other.title }}"{% if other == chat %} aria-current="page"{% endif %}>{{ other.title }}</a>
+            {% endfor %}
+            {% empty %}
+            <p>Your chats will be listed here.</p>
             {% endfor %}
         </nav>
     </aside>
 
     <section class="chat-main">
-        <div class="d-flex align-items-center gap-2 mb-3">
-            <button type="button" class="btn btn-outline-secondary d-lg-none" id="chat-list-toggle" aria-controls="chat-list" aria-expanded="false" aria-label="Your chats"><i class="bi bi-list-ul"></i></button>
-            <h1 class="h4 mb-0 me-auto text-truncate" id="chat-title">{% if chat %}{{ chat.title }}{% else %}New chat{% endif %}</h1>
+        <div class="chat-bar">
+            <button type="button" class="chat-icon-button d-lg-none" data-coreui-toggle="offcanvas" data-coreui-target="#chat-list" aria-controls="chat-list" aria-label="Your chats"><i class="bi bi-layout-sidebar"></i></button>
+            <h1 id="chat-title">{% if chat %}{{ chat.title }}{% else %}New chat{% endif %}</h1>
             {% if chat %}
             <div class="dropdown">
-                <button type="button" class="btn btn-outline-secondary" data-coreui-toggle="dropdown" aria-expanded="false" aria-label="More"><i class="bi bi-three-dots"></i></button>
+                <button type="button" class="chat-icon-button" data-coreui-toggle="dropdown" aria-expanded="false" aria-label="More"><i class="bi bi-three-dots"></i></button>
                 <div class="dropdown-menu dropdown-menu-end">
-                    <a class="dropdown-item" href="{% url 'bambu_run:chat_export' chat.pk %}"><i class="bi bi-filetype-md"></i> Export as text</a>
-                    <a class="dropdown-item" href="{% url 'bambu_run:chat_export' chat.pk %}?format=json"><i class="bi bi-filetype-json"></i> Export as JSON</a>
-                    <button type="button" class="dropdown-item" data-coreui-toggle="modal" data-coreui-target="#chat-rename"><i class="bi bi-pencil"></i> Rename</button>
-                    <button type="button" class="dropdown-item text-danger" data-coreui-toggle="modal" data-coreui-target="#chat-delete"><i class="bi bi-trash"></i> Delete</button>
+                    <button type="button" class="dropdown-item" data-coreui-toggle="modal" data-coreui-target="#chat-rename"><i class="bi bi-pencil me-2"></i>Rename</button>
+                    <a class="dropdown-item" href="{% url 'bambu_run:chat_export' chat.pk %}"><i class="bi bi-filetype-md me-2"></i>Export as text</a>
+                    <a class="dropdown-item" href="{% url 'bambu_run:chat_export' chat.pk %}?format=json"><i class="bi bi-filetype-json me-2"></i>Export as JSON</a>
+                    <div class="dropdown-divider"></div>
+                    <button type="button" class="dropdown-item text-danger" data-coreui-toggle="modal" data-coreui-target="#chat-delete"><i class="bi bi-trash me-2"></i>Delete</button>
                 </div>
             </div>
             {% endif %}
         </div>
 
-        <div class="chat-log" id="chat-log" aria-live="polite"></div>
+        <div class="chat-scroll" id="chat-scroll">
+            {% if services %}
+            <div class="chat-start" id="chat-start"{% if chat %} hidden{% endif %}>
+                <h2>Ask about your printers and filament</h2>
+                <p>It looks things up in your own data. It can also add filament and stock, once you agree.</p>
+                <div class="chat-examples">
+                    <button type="button"><i class="bi bi-printer"></i>What is my printer doing now?</button>
+                    <button type="button"><i class="bi bi-cart"></i>Which filament should I buy next?</button>
+                    <button type="button"><i class="bi bi-bar-chart"></i>How much filament did I use each month this year?</button>
+                    <button type="button"><i class="bi bi-exclamation-triangle"></i>Which prints failed lately?</button>
+                </div>
+            </div>
+            {% else %}
+            <div class="chat-start">
+                <h2>Choose an AI service first</h2>
+                <p>The chat needs the API key of a service such as Claude or ChatGPT, or a program on your own computer.</p>
+                {% if settings_url %}<a class="btn btn-primary" href="{{ settings_url }}#chat-services">Open Settings</a>{% endif %}
+            </div>
+            {% endif %}
+            <div class="chat-log" id="chat-log" aria-live="polite"></div>
+        </div>
 
         {% if services %}
-        <div class="chat-start" id="chat-start"{% if chat %} hidden{% endif %}>
-            <p class="text-body-secondary">Ask about your printers, prints and filament, or let it add filament for you. For example:</p>
-            <button type="button" class="btn btn-outline-secondary btn-sm">What is my printer doing now?</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm">Which filament should I buy next?</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm">How much filament did I use each month this year?</button>
-            <button type="button" class="btn btn-outline-secondary btn-sm">Which prints failed lately?</button>
-        </div>
         <form class="chat-form" id="chat-form" action="{% if chat %}{% url 'bambu_run:chat_answer' chat.pk %}{% else %}{% url 'bambu_run:chat_answer' %}{% endif %}">
             {% csrf_token %}
-            <textarea class="form-control" name="text" rows="2" maxlength="20000" placeholder="Ask something..." aria-label="Your message"></textarea>
-            <div class="d-flex gap-2 mt-2">
-                <select class="form-select form-select-sm w-auto me-auto" name="service" aria-label="AI service">
-                    {% for service in services %}
-                    <option value="{{ service.pk }}"{% if chat.service_id == service.pk %} selected{% endif %}>{{ service.label }}: {{ service.model }}</option>
-                    {% endfor %}
-                </select>
-                <button type="button" class="btn btn-outline-secondary" id="chat-stop" hidden>Stop</button>
-                <button type="submit" class="btn btn-primary">Send</button>
+            <div class="chat-box">
+                <textarea name="text" rows="1" maxlength="20000" placeholder="Ask something" aria-label="Your message"></textarea>
+                <div class="chat-controls">
+                    <select name="service" aria-label="AI service">
+                        {% for service in services %}
+                        <option value="{{ service.pk }}"{% if chat.service_id == service.pk %} selected{% endif %}>{{ service.label }}: {{ service.model }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="button" class="btn btn-secondary" id="chat-stop" aria-label="Stop" title="Stop" hidden><i class="bi bi-stop-fill"></i></button>
+                    <button type="submit" class="btn btn-primary" aria-label="Send" title="Send"><i class="bi bi-arrow-up"></i></button>
+                </div>
             </div>
         </form>
-        {% else %}
-        <div class="alert alert-info">
-            To chat, first choose an AI service and enter its API key{% if settings_url %} on the <a class="alert-link" href="{{ settings_url }}#chat-services">Settings page</a>{% endif %}.
-        </div>
         {% endif %}
     </section>
 </div>

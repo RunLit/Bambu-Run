@@ -1,5 +1,5 @@
 {# The chat in a CoreUI sidebar. Put it in a .sidebar-nav list. Shown only to people who can open it. #}
 {% url 'bambu_run:chat' as chat_url %}
 {% if chat_url and user.is_superuser %}
-<li class="nav-item"><a class="nav-link" href="{{ chat_url }}"><i class="nav-icon bi bi-chat-dots"></i> AI Chat</a></li>
+<li class="nav-item"><a class="nav-link{% if request.resolver_match.view_name == 'bambu_run:chat' %} active{% endif %}" href="{{ chat_url }}"><i class="nav-icon bi bi-chat-dots"></i> AI Chat</a></li>
 {% endif %}
