@@ -3,3 +3,7 @@
 
 class ToolError(Exception):
     """A tool can't do what was asked. The message is for the AI, so say what to do instead."""
+
+
+class ServiceError(Exception):
+    """An AI service can't be used. The message is for the user."""

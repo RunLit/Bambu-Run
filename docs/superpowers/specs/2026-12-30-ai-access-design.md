@@ -1,4 +1,4 @@
-# AI access, step 1: MCP and Settings
+# AI access: MCP, Settings and Chat
 
 Status: approved and built.
 
@@ -8,7 +8,7 @@ Let an owner ask any AI app about their printer and filament, and let it add thi
 or over the internet. It should be a main feature of Bambu-Run, easy to switch on, and able to work next to the tools
 of other apps.
 
-The whole feature comes in three steps. This document covers only step 1.
+The whole feature comes in three steps. This document covers the first two.
 
 1. **MCP and Settings**: outside AI apps can connect.
 2. **Chat**: a chat page inside Bambu-Run, with history and export, using the owner's own AI API key.
@@ -24,7 +24,7 @@ The whole feature comes in three steps. This document covers only step 1.
 
 ## Not in this step
 
-- Chat, AI provider keys and OAuth sign-in.
+- OAuth sign-in, and outside MCP servers inside the chat (step 3).
 - Editing, deleting or controlling the printer.
 - Raw SQL.
 - A `stdio` server. AI apps that can only start a local program need a bridge.
@@ -60,7 +60,7 @@ New package `bambu_run/ai/`:
 | `tools.py` | Bambu-Run's own tools |
 | `views.py` | The Settings page |
 
-`registry.py` and the tools know nothing about MCP. The chat in step 2 calls the same functions directly.
+`registry.py` and the tools know nothing about MCP. The chat calls the same functions directly.
 
 ## Tools
 
@@ -178,6 +178,43 @@ Settings
 After creating a key, the page shows it once, with a ready-to-paste setup for common AI apps. The parts are templates of
 their own, so a project with its own menu can include them. A link is hidden when the project has no route for it.
 
+## Chat
+
+A page in the sidebar for superusers. Each sees only their own chats.
+
+```
+browser ── POST text ──> chat_views.py ──> chat.py ──> services.py ──> AI service
+        <── lines of JSON as it comes in ──   └──> the same tools as MCP
+```
+
+| File | Job |
+|---|---|
+| `chat.py` | The conversation: asks, runs tools, asks again, at most 15 times. Also the export |
+| `services.py` | Three ways to talk to a service: Claude, OpenAI's Responses (also Grok), Chat Completions (Gemini, Ollama) |
+| `vault.py` | Encrypts API keys with a key made from `SECRET_KEY` |
+| `chat_views.py` | The pages |
+
+- **Plain HTTP with `requests`**, not the makers' libraries: those need Python 3.10+ and there would be four of them.
+- **Read tools run right away, add tools wait.** The page shows what would be added. Anything but **Add** cancels it.
+- **Switching service in a chat works.** Each answer is saved as the service wrote it, with a mark of the service, model
+  and tools. The same mark gets it back unchanged, which they need for their hidden reasoning. Others get plain text.
+- **One answer at a time per chat**, reserved in the database, so nothing is added twice.
+- **Threads:** an answer keeps one busy while it comes in. `gunicorn.conf.py` gives each worker 8.
+
+Security:
+
+1. A key is tried before it is saved, never shown again, and never sent to another address than it was entered for.
+   Redirects are not followed. It is refused when `SECRET_KEY` is the default or short.
+2. The page builds an answer from a fixed set of elements and never reads HTML. Images are left out, because their address
+   could carry data away. Links go only to web addresses and pages of this site.
+3. Names from downloaded models can still try to mislead the AI. It can only read, and add what the owner agrees to.
+
+| Model | Table | Fields |
+|---|---|---|
+| `AIService` | `infrastructure_ai_service` | `kind`, `model`, `url`, `encrypted_key`, `last_four`, `known_models`, `updated_at` |
+| `Chat` | `infrastructure_ai_chat` | `user`, `title`, `service`, `busy_since`, `created_at`, `updated_at` |
+| `ChatMessage` | `infrastructure_ai_chat_message` | `chat`, `role`, `text`, `calls`, `results`, `raw`, `made_by`, `created_at` |
+
 ## Removing the old MCP server
 
 The released version starts a second server on port 8808 that has no working key check, so upgrading must stop it.
@@ -194,6 +231,7 @@ The released version starts a second server on port 8808 that has no working key
 - `statistics` equals the Spotlight page on the same data.
 - On 3.12 the official MCP client connects with the new and the older protocol, with the library as a test dependency only.
 - The official conformance checks for tools, headers and version handling.
+- The chat with a real key of each service. The tests use pretend services that follow the documentation.
 - `setup.sh` on a Raspberry Pi, new and as an upgrade; then a Docker build.
 - Speed of the largest grouped query on the Pi. On a Mac it took 0.6 s for 86,400 readings.
 

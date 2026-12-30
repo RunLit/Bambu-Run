@@ -1,0 +1,33 @@
+/* The chat page. Colors come from CoreUI, so a project with its own theme keeps it. */
+.chat-page { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.5rem; }
+.chat-list .nav-link { padding: .4rem .6rem; border-radius: var(--cui-border-radius); color: var(--cui-body-color); }
+.chat-list .nav-link:hover, .chat-list .nav-link.active { background: var(--cui-tertiary-bg); }
+.chat-main { display: flex; flex-direction: column; min-height: calc(100vh - 12rem); max-width: 56rem; }
+.chat-log { display: flex; flex-direction: column; gap: .75rem; }
+.chat-log:not(:empty) { margin-bottom: 1.5rem; }
+
+.chat-user { align-self: flex-end; max-width: 85%; padding: .6rem .9rem; border-radius: 1rem 1rem .25rem 1rem; background: var(--cui-primary); color: #fff; white-space: pre-wrap; overflow-wrap: anywhere; }
+.chat-ai { overflow-wrap: anywhere; }
+.chat-ai > :last-child { margin-bottom: 0; }
+.chat-ai table { width: auto; max-width: 100%; }
+.chat-ai pre, .chat-step pre { padding: .6rem .8rem; border-radius: var(--cui-border-radius); background: var(--cui-tertiary-bg); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 20rem; overflow-y: auto; }
+.chat-ai :is(h1, h2, h3, h4) { font-size: 1.1rem; margin-top: 1rem; }
+
+.chat-step { font-size: .875rem; color: var(--cui-secondary-color); }
+.chat-step summary { cursor: pointer; }
+.chat-step pre { margin: .4rem 0 0; }
+.chat-wait { color: var(--cui-secondary-color); }
+.chat-confirm dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .15rem 1rem; margin: 0; }
+.chat-confirm dt { font-weight: 400; color: var(--cui-secondary-color); }
+.chat-confirm dd { margin: 0; overflow-wrap: anywhere; }
+
+.chat-start { margin: auto 0 1rem; }
+.chat-start .btn { margin: 0 .25rem .5rem 0; }
+.chat-form { position: sticky; bottom: 0; margin-top: auto; padding: .75rem 0; background: var(--cui-body-bg); }
+.chat-form select { min-width: 0; }
+.chat-form textarea { resize: none; max-height: 40vh; }
+
+@media (max-width: 991.98px) {
+    .chat-page { grid-template-columns: minmax(0, 1fr); }
+    .chat-list:not(.is-open) { display: none; }
+}

@@ -32,10 +32,15 @@ classifiers = [
 dependencies = [
     "django>=4.2",
     "bambu-lab-cloud-api",
+    "requests",
 ]
 
 [project.optional-dependencies]
+chat = [
+    "cryptography",
+]
 standalone = [
+    "cryptography",
     "gunicorn",
     "python-dotenv",
     "whitenoise",
@@ -44,6 +49,7 @@ postgres = [
     "psycopg2-binary",
 ]
 dev = [
+    "cryptography",
     "ruff",
     "pytest",
     "pytest-django",

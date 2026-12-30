@@ -80,7 +80,7 @@ def test_every_field_is_either_allowed_or_hidden():
         sources = {source for source in table.fields.values() if isinstance(source, str)}
         allowed.setdefault(table.model.__name__, set()).update(sources)
     for model in apps.get_app_config("bambu_run").get_models():
-        if model.__name__ in ("AISettings", "AccessKey"):
+        if model.__name__ in ("AISettings", "AccessKey", "AIService", "Chat", "ChatMessage"):
             continue
         shown, hidden = allowed[model.__name__], HIDDEN[model.__name__]
         for field in model._meta.fields:

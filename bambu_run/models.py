@@ -1078,3 +1078,77 @@ class AccessKey(models.Model):
     def hash(key: str) -> str:
         """The key is long and random, so a fast hash is enough."""
         return hashlib.sha256(key.encode()).hexdigest()
+
+
+class AIService(models.Model):
+    """An AI the chat can use, with the owner's own API key"""
+
+    kind = models.CharField(max_length=20, unique=True, help_text="A key of bambu_run.ai.services.SERVICES")
+    model = models.CharField(max_length=200)
+    url = models.CharField(max_length=500, blank=True, help_text="Only for a service of your own")
+    encrypted_key = models.TextField(blank=True, help_text="See bambu_run.ai.vault")
+    last_four = models.CharField(max_length=4, blank=True)
+    known_models = models.JSONField(default=list, help_text="The models this key can use")
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "infrastructure_ai_service"
+        verbose_name = "AI Service"
+        verbose_name_plural = "AI Services"
+        ordering = ["pk"]
+
+    def __str__(self) -> str:
+        return f"{self.kind} ({self.model})"
+
+
+class Chat(models.Model):
+    """A conversation of one user with an AI"""
+
+    MAX_TITLE_LENGTH = 100
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    title = models.CharField(max_length=MAX_TITLE_LENGTH)
+    service = models.ForeignKey(AIService, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    busy_since = models.DateTimeField(null=True, blank=True, help_text="When the answer that is being written began")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "infrastructure_ai_chat"
+        verbose_name = "Chat"
+        verbose_name_plural = "Chats"
+        ordering = ["-updated_at"]
+        indexes = [models.Index(fields=["user", "-updated_at"])]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class ChatMessage(models.Model):
+    """
+    What the user or the AI said, or what the tools answered. Messages are never changed afterwards: an AI can refuse a
+    conversation with another past than it remembers.
+    """
+
+    class Role(models.TextChoices):
+        USER = "user", "User"
+        ASSISTANT = "assistant", "AI"
+        TOOL = "tool", "Tools"
+
+    chat = models.ForeignKey(Chat, on_delete=models.CASCADE, related_name="messages")
+    role = models.CharField(max_length=10, choices=Role.choices)
+    text = models.TextField(blank=True)
+    calls = models.JSONField(default=list, help_text="The tools the AI asked for: id, name and arguments")
+    results = models.JSONField(default=list, help_text="What the tools answered: id, name, text and is_error")
+    raw = models.JSONField(default=None, null=True, blank=True, help_text="The answer as the service wrote it")
+    made_by = models.CharField(max_length=300, blank=True, help_text="The service, model and tools behind raw")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "infrastructure_ai_chat_message"
+        verbose_name = "Chat Message"
+        verbose_name_plural = "Chat Messages"
+        ordering = ["pk"]
+
+    def __str__(self) -> str:
+        return f"{self.role}: {self.text[:50]}"

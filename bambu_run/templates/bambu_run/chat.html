@@ -1,0 +1,100 @@
+{% extends bambu_run_base_template %}
+{% load static %}
+
+{% block title %}{% if chat %}{{ chat.title }}{% else %}AI Chat{% endif %}{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'bambu_run/css/chat.css' %}">
+{% endblock %}
+
+{% block content %}
+{% url 'bambu_run:settings' as settings_url %}
+<div class="container-fluid chat-page">
+    <aside class="chat-list" id="chat-list">
+        <a class="btn btn-primary w-100 mb-2" href="{% url 'bambu_run:chat' %}"><i class="bi bi-plus-lg"></i> New chat</a>
+        <nav class="nav flex-column" aria-label="Your chats">
+            {% for other in chats %}
+            <a class="nav-link text-truncate{% if other == chat %} active{% endif %}" href="{% url 'bambu_run:chat' other.pk %}" title="{{ other.title }}">{{ other.title }}</a>
+            {% endfor %}
+        </nav>
+    </aside>
+
+    <section class="chat-main">
+        <div class="d-flex align-items-center gap-2 mb-3">
+            <button type="button" class="btn btn-outline-secondary d-lg-none" id="chat-list-toggle" aria-controls="chat-list" aria-expanded="false" aria-label="Your chats"><i class="bi bi-list-ul"></i></button>
+            <h1 class="h4 mb-0 me-auto text-truncate" id="chat-title">{% if chat %}{{ chat.title }}{% else %}New chat{% endif %}</h1>
+            {% if chat %}
+            <div class="dropdown">
+                <button type="button" class="btn btn-outline-secondary" data-coreui-toggle="dropdown" aria-expanded="false" aria-label="More"><i class="bi bi-three-dots"></i></button>
+                <div class="dropdown-menu dropdown-menu-end">
+                    <a class="dropdown-item" href="{% url 'bambu_run:chat_export' chat.pk %}"><i class="bi bi-filetype-md"></i> Export as text</a>
+                    <a class="dropdown-item" href="{% url 'bambu_run:chat_export' chat.pk %}?format=json"><i class="bi bi-filetype-json"></i> Export as JSON</a>
+                    <button type="button" class="dropdown-item" data-coreui-toggle="modal" data-coreui-target="#chat-rename"><i class="bi bi-pencil"></i> Rename</button>
+                    <button type="button" class="dropdown-item text-danger" data-coreui-toggle="modal" data-coreui-target="#chat-delete"><i class="bi bi-trash"></i> Delete</button>
+                </div>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="chat-log" id="chat-log" aria-live="polite"></div>
+
+        {% if services %}
+        <div class="chat-start" id="chat-start"{% if chat %} hidden{% endif %}>
+            <p class="text-body-secondary">Ask about your printers, prints and filament, or let it add filament for you. For example:</p>
+            <button type="button" class="btn btn-outline-secondary btn-sm">What is my printer doing now?</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm">Which filament should I buy next?</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm">How much filament did I use each month this year?</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm">Which prints failed lately?</button>
+        </div>
+        <form class="chat-form" id="chat-form" action="{% if chat %}{% url 'bambu_run:chat_answer' chat.pk %}{% else %}{% url 'bambu_run:chat_answer' %}{% endif %}">
+            {% csrf_token %}
+            <textarea class="form-control" name="text" rows="2" maxlength="20000" placeholder="Ask something..." aria-label="Your message"></textarea>
+            <div class="d-flex gap-2 mt-2">
+                <select class="form-select form-select-sm w-auto me-auto" name="service" aria-label="AI service">
+                    {% for service in services %}
+                    <option value="{{ service.pk }}"{% if chat.service_id == service.pk %} selected{% endif %}>{{ service.label }}: {{ service.model }}</option>
+                    {% endfor %}
+                </select>
+                <button type="button" class="btn btn-outline-secondary" id="chat-stop" hidden>Stop</button>
+                <button type="submit" class="btn btn-primary">Send</button>
+            </div>
+        </form>
+        {% else %}
+        <div class="alert alert-info">
+            To chat, first choose an AI service and enter its API key{% if settings_url %} on the <a class="alert-link" href="{{ settings_url }}#chat-services">Settings page</a>{% endif %}.
+        </div>
+        {% endif %}
+    </section>
+</div>
+
+{% if chat %}
+<div class="modal fade" id="chat-rename" tabindex="-1" aria-labelledby="chat-rename-title" aria-hidden="true">
+    <div class="modal-dialog"><form class="modal-content" method="post" action="{% url 'bambu_run:chat_rename' chat.pk %}">
+        {% csrf_token %}
+        <div class="modal-header"><h5 class="modal-title" id="chat-rename-title">Rename chat</h5></div>
+        <div class="modal-body"><input type="text" class="form-control" name="title" maxlength="100" required value="{{ chat.title }}" aria-label="Title"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-coreui-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+    </form></div>
+</div>
+<div class="modal fade" id="chat-delete" tabindex="-1" aria-labelledby="chat-delete-title" aria-hidden="true">
+    <div class="modal-dialog"><form class="modal-content" method="post" action="{% url 'bambu_run:chat_delete' chat.pk %}">
+        {% csrf_token %}
+        <div class="modal-header"><h5 class="modal-title" id="chat-delete-title">Delete this chat?</h5></div>
+        <div class="modal-body">It can't be brought back. Filament that was added in it stays.</div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-coreui-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-danger">Delete</button>
+        </div>
+    </form></div>
+</div>
+{% endif %}
+{{ history|json_script:"chat-history" }}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'bambu_run/js/markdown.js' %}"></script>
+<script src="{% static 'bambu_run/js/chat.js' %}"></script>
+{% endblock %}

@@ -1,0 +1,50 @@
+{# The AI services of the chat, each with the owner's own API key #}
+{% url 'bambu_run:chat' as chat_url %}
+{% if chat_url %}
+<div class="card mb-4" id="chat-services">
+    <div class="card-header"><strong>AI Chat</strong></div>
+    <div class="card-body">
+        <p>Ask questions about your printers and filament in <a href="{{ chat_url }}">AI Chat</a>. It needs an API key of the AI service you like. You pay that service for what you use: a plan like Claude Pro or ChatGPT Plus usually doesn't include it.</p>
+        <p class="text-body-secondary mb-0">Your questions, and the printer and filament data needed to answer them, go to the service you pick. The key is saved encrypted and never shown again.</p>
+    </div>
+    {% if not can_chat %}
+    <div class="card-body border-top">One more package is needed: <code>pip install cryptography</code>, then restart.</div>
+    {% else %}
+    <ul class="list-group list-group-flush border-top">
+        {% for service in services %}
+        <li class="list-group-item">
+            <details{% if service.kind == open_kind %} open{% endif %}>
+                <summary>
+                    <strong>{{ service.about.label }}</strong>
+                    {% if service.saved %}<span class="badge text-bg-success ms-2">Ready</span> <span class="text-body-secondary">{{ service.saved.model }}{% if service.saved.last_four %}, key ...{{ service.saved.last_four }}{% endif %}</span>{% endif %}
+                </summary>
+                <form method="post" action="{% url 'bambu_run:ai_service_save' service.kind %}" class="row g-3 my-1" autocomplete="off">
+                    {% csrf_token %}
+                    {% if not service.about.url %}
+                    <div class="col-md-6">
+                        <label class="form-label" for="url-{{ service.kind }}">Address</label>
+                        <input type="url" class="form-control" id="url-{{ service.kind }}" name="url" required value="{{ service.saved.url|default:'' }}" placeholder="http://192.168.1.20:11434/v1">
+                    </div>
+                    {% endif %}
+                    <div class="col-md-6">
+                        <label class="form-label" for="key-{{ service.kind }}">API key{% if not service.about.url %} (if it needs one){% endif %}</label>
+                        <input type="password" class="form-control" id="key-{{ service.kind }}" name="key" autocomplete="new-password"{% if service.saved.last_four %} placeholder="Leave empty to keep the one you have"{% elif service.about.url %} required{% endif %}>
+                        {% if service.about.key_page %}<div class="form-text"><a href="{{ service.about.key_page }}" target="_blank" rel="noopener">Get a key</a></div>{% endif %}
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="model-{{ service.kind }}">Model</label>
+                        <input type="text" class="form-control" id="model-{{ service.kind }}" name="model" list="models-{{ service.kind }}" value="{% firstof service.saved.model service.about.model %}"{% if not service.about.model %} required{% endif %}>
+                        <datalist id="models-{{ service.kind }}">{% for model in service.saved.known_models %}<option value="{{ model }}">{% endfor %}</datalist>
+                    </div>
+                    <div class="col-12 d-flex gap-2">
+                        <button type="submit" class="btn btn-primary">Save</button>
+                        {% if service.saved %}<button type="submit" class="btn btn-outline-danger" formaction="{% url 'bambu_run:ai_service_remove' service.kind %}" formnovalidate>Remove</button>{% endif %}
+                    </div>
+                </form>
+            </details>
+        </li>
+        {% endfor %}
+    </ul>
+    {% endif %}
+</div>
+{% endif %}

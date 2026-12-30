@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 from . import views
-from .ai import views as ai_views
+from .ai import chat_views, views as ai_views
 from .ai.protocol import MCPView
 
 app_name = "bambu_run"
@@ -53,5 +53,16 @@ urlpatterns = [
     path("settings/mcp/", ai_views.MCPSwitchView.as_view(), name="mcp_switch"),
     path("settings/keys/add/", ai_views.AccessKeyCreateView.as_view(), name="access_key_create"),
     path("settings/keys/<int:pk>/revoke/", ai_views.AccessKeyRevokeView.as_view(), name="access_key_revoke"),
+    path("settings/services/<slug:kind>/", ai_views.AIServiceSaveView.as_view(), name="ai_service_save"),
+    path("settings/services/<slug:kind>/remove/", ai_views.AIServiceRemoveView.as_view(), name="ai_service_remove"),
     re_path(r"^mcp/?$", MCPView.as_view(), name="mcp"),
+
+    # Chat routes
+    path("chat/", chat_views.ChatView.as_view(), name="chat"),
+    path("chat/answer/", chat_views.ChatAnswerView.as_view(), name="chat_answer"),
+    path("chat/<int:pk>/", chat_views.ChatView.as_view(), name="chat"),
+    path("chat/<int:pk>/answer/", chat_views.ChatAnswerView.as_view(), name="chat_answer"),
+    path("chat/<int:pk>/rename/", chat_views.ChatRenameView.as_view(), name="chat_rename"),
+    path("chat/<int:pk>/delete/", chat_views.ChatDeleteView.as_view(), name="chat_delete"),
+    path("chat/<int:pk>/export/", chat_views.ChatExportView.as_view(), name="chat_export"),
 ]

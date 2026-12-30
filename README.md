@@ -11,6 +11,7 @@ Bambu-Run is a self-hosted web dashboard that gives you:
 - Automatic filament inventory tracking and usage monitoring (AMS required)
 - Stock of your unopened boxes, counted down when a new Bambu Lab spool is loaded
 - Charts you can make yourself, from your own prints
+- Answers from the AI you like: chat with it in the dashboard, or connect Claude, Cursor and other apps
 
 All running on hardware you own.
 
@@ -92,6 +93,8 @@ Updating from an older version? Follow the [0.2.0 update guide](https://github.c
 - [Docker Setup](#docker-setup)
 - [Tracking Unopened Spools](#tracking-unopened-spools)
 - [Spotlight](#spotlight)
+- [AI Chat](#ai-chat)
+- [Connecting AI Apps (MCP)](#connecting-ai-apps-mcp)
 - [Batch Importing Filament Colors and Filament Types](#batch-importing-filament-colors-and-filament-types)
 
 ---
@@ -233,8 +236,8 @@ systemctl --user restart bambu-run-web.service
 ```
 
 You'll need a login that already exists in that database's `auth_user`
-table — this install can't create one itself without write access. If MCP is
-enabled, it becomes read-only too, since its tools only ever `SELECT`.
+table — this install can't create one itself without write access. AI Chat and MCP
+don't work this way, because they save chats and keys.
 
 ---
 
@@ -300,6 +303,61 @@ Press **Add Chart** to make your own. Pick what to **show** and **by** what, the
 - **What to buy next** divides what is left of each filament by what you use per week, so you don't have to set a minimum yourself.
 - Grams come from Bambu Cloud. The collector saves them after each print; for older prints, run `.venv/bin/python standalone/manage.py bambu_sync_cloud --limit 100` once.
 - Printers in LAN-only mode have no grams, so only the charts about prints, hours and failures work there.
+
+## AI Chat
+
+Ask about your printers and filament in plain words: *Which filament should I buy next? How much PETG did I use this year?* The AI looks it up in your own data. It can also add filament types, colors, spools, stock and Spotlight charts. It shows you what it wants to add, and nothing is saved until you press **Add**.
+
+1. Open **Settings** (the cog at the bottom of the sidebar, or in the menu at the top right).
+2. Under **AI Chat**, pick Claude, ChatGPT, Gemini, Grok, or a program on your own computer such as Ollama. Paste your API key and save.
+3. Open **AI Chat** in the sidebar.
+
+- You pay the AI service for what you use. A plan like Claude Pro or ChatGPT Plus usually doesn't include an API key.
+- Your questions, and the data needed to answer them, go to the service you pick. With a program on your own computer they stay at home.
+- Chats are saved. Rename, delete or export them from the menu above the chat. An export as text can be given to another AI, to go on there.
+- The API key is saved encrypted with `DJANGO_SECRET_KEY`. If you change that, enter the API key again.
+
+## Connecting AI Apps (MCP)
+
+AI apps that support MCP over HTTP, such as Claude Code and Cursor, can use the same data and tools. This is off until you turn it on.
+
+1. Open **Settings** and press **Turn on** under **AI apps**.
+2. Make a key for each app. **Read only** is enough for questions. **Read and add** also lets the app add filament, stock and charts.
+3. Copy the setup that is shown with the key into your app. For Claude Code it looks like this:
+
+```bash
+claude mcp add --transport http bambu-run http://<ip>/mcp --header "Authorization: Bearer br_..."
+```
+
+- Keys work only for `/mcp`, and you can revoke them at any time. AI apps never see serial numbers, IP addresses or passwords.
+- To use it away from home, put Bambu-Run behind HTTPS first (a VPN, a tunnel or a reverse proxy). Over plain `http`, others on the network can read the key.
+- Apps that only accept a sign-in page instead of a key, such as the ChatGPT website, can't connect yet.
+
+**Used the MCP server on port 8808 before?** It is gone, and this replaces it. After updating, run `./native/bambu-run.sh update` a second time so the old service is removed, then connect your apps again as above.
+
+### Adding tools of your own
+
+Bambu-Run is a Django app, so you can run it in a project with other apps, and give the AI their tools too. Write plain functions:
+
+```python
+# weather/ai_tools.py
+PREFIX = "weather"
+
+def outside_now() -> dict:
+    """Temperature and humidity outside right now."""
+    return {"temperature": 21.5, "humidity": 48}
+
+READ = [outside_now]
+ADD = []  # functions that save something: these need a "Read and add" key, or your OK in the chat
+```
+
+and list them in the settings of your project:
+
+```python
+BAMBU_RUN_AI_TOOLS = ["bambu_run.ai.tools", "weather.ai_tools"]
+```
+
+The AI reads the docstring and the type hints. The chat and MCP both get the tools, for everybody who can use them. In your own project, also install `bambu-run[chat]` for the chat, and give gunicorn threads (`--threads 8`), because each answer keeps one busy while it comes in.
 
 ## Marking a Spool as Depleted
 
