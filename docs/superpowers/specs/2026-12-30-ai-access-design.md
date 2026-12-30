@@ -175,12 +175,19 @@ Settings
   Desk assistant   Read and add    br_...81c2   never used     [Revoke]
 ```
 
-After creating a key, the page shows it once, with a ready-to-paste setup for common AI apps. The parts are templates of
-their own, so a project with its own menu can include them. A link is hidden when the project has no route for it.
+The page has three tabs: AI Tool (the services and their API keys), MCP server (as above) and Appearance. A new key is made
+on the connect page of AI Tool, which has the steps for each agent, shows the key once inside a finished setup, and waits
+for the first connection. The parts are templates of their own, so a project with its own menu can include them. A link is
+hidden when the project has no route for it.
 
-## Chat
+**Appearance** is saved in the browser. `_theme.html` in the head of Bambu-Run's own base sets the theme before the page
+shows. Midnight Navy Coral is CoreUI's dark theme with other colors, so charts and pages that only know dark and light
+work as they are. A project with its own base keeps its own themes: Settings hides the choice there.
 
-A page in the sidebar for superusers. Each sees only their own chats.
+## AI Tool
+
+The chat, a page for superusers. Each sees only their own chats. It covers the whole screen, with a way back that says what
+the printers do now. The menu folds to a strip of icons. In Settings the user can keep it inside the dashboard instead.
 
 ```
 browser ── POST text ──> chat_views.py ──> chat.py ──> services.py ──> AI service
@@ -192,12 +199,14 @@ browser ── POST text ──> chat_views.py ──> chat.py ──> services.
 | `chat.py` | The conversation: asks, runs tools, asks again, at most 15 times. Also the export |
 | `services.py` | Three ways to talk to a service: Claude, OpenAI's Responses (also Grok), Chat Completions (Gemini, Ollama) |
 | `vault.py` | Encrypts API keys with a key made from `SECRET_KEY` |
-| `chat_views.py` | The pages |
+| `chat_views.py`, `connect_views.py` | The pages |
 
 - **Plain HTTP with `requests`**, not the makers' libraries: those need Python 3.10+ and there would be four of them.
 - **Read tools run right away, add tools wait.** The page shows what would be added. Anything but **Add** cancels it.
 - **Switching service in a chat works.** Each answer is saved as the service wrote it, with a mark of the service, model
   and tools. The same mark gets it back unchanged, which they need for their hidden reasoning. Others get plain text.
+- **The services say which models they have.** The list is read when a key is saved, and again when it is a day old and the
+  page opens. Models that can't chat are left out by their names. The server only accepts a model from the list.
 - **One answer at a time per chat**, reserved in the database, so nothing is added twice.
 - **Threads:** an answer keeps one busy while it comes in. `gunicorn.conf.py` gives each worker 8.
 
@@ -212,7 +221,7 @@ Security:
 | Model | Table | Fields |
 |---|---|---|
 | `AIService` | `infrastructure_ai_service` | `kind`, `model`, `url`, `encrypted_key`, `last_four`, `known_models`, `updated_at` |
-| `Chat` | `infrastructure_ai_chat` | `user`, `title`, `service`, `busy_since`, `created_at`, `updated_at` |
+| `Chat` | `infrastructure_ai_chat` | `user`, `title`, `service`, `model`, `busy_since`, `created_at`, `updated_at` |
 | `ChatMessage` | `infrastructure_ai_chat_message` | `chat`, `role`, `text`, `calls`, `results`, `raw`, `made_by`, `created_at` |
 
 ## Removing the old MCP server

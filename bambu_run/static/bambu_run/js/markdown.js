@@ -23,6 +23,14 @@ window.bambuMarkdown = (() => {
         return element;
     };
 
+    /** A filament color, as a spool */
+    const spool = color => {
+        const element = make('span', 'chat-spool');
+        element.style.setProperty('--spool', color);
+        element.title = color;
+        return element;
+    };
+
     const inline = text => {
         const parts = [];
         while (text) {
@@ -30,7 +38,7 @@ window.bambuMarkdown = (() => {
             if (!found) { parts.push(text); break; }
             if (found.index) parts.push(text.slice(0, found.index));
             const [whole, code, bold, bold2, italic, label, url] = found;
-            if (code) parts.push(make('code', '', code));
+            if (code) parts.push(/^#[0-9a-f]{6}$/i.test(code) ? spool(code) : make('code', '', code));
             else if (bold || bold2) parts.push(make('strong', '', ...inline(bold || bold2)));
             else if (italic) parts.push(make('em', '', ...inline(italic)));
             else parts.push(...(isSafe(url) ? [link(label, url)] : [label]));

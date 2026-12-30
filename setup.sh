@@ -263,7 +263,7 @@ green "  Bambu-Run is running!"
 green "============================================"
 echo
 echo "  Dashboard:  $DASHBOARD_URL"
-echo "  AI apps:    turn on MCP at $DASHBOARD_URL/settings/"
+echo "  AI agents:  connect yours at $DASHBOARD_URL/chat/connect/"
 echo "  Status:     systemctl --user status bambu-run-web bambu-run-collector"
 echo "  Logs:       journalctl --user -u bambu-run-web -u bambu-run-collector -f"
 echo "  Helper:     ./native/bambu-run.sh {start|stop|restart|status|logs|update}"

@@ -1,0 +1,26 @@
+{# The themes of Bambu Run: put it in <head>, after CoreUI. Settings offers them on pages that have it. #}
+{% load static %}
+<link href="{% static 'bambu_run/css/themes.css' %}" rel="stylesheet">
+<script>
+    // Set before the page shows, or it would flash in another color
+    window.bambuTheme = (() => {
+        const root = document.documentElement;
+        const get = () => localStorage.getItem('bambu-run-theme') || 'dark';
+        const show = name => {
+            if (name === 'auto') name = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            root.toggleAttribute('data-bambu-midnight', name === 'midnight');
+            root.setAttribute('data-coreui-theme', name === 'light' ? 'light' : 'dark');
+        };
+        const set = name => {
+            if (name !== 'light') localStorage.setItem('bambu-run-dark-theme', name);
+            localStorage.setItem('bambu-run-theme', name);
+            show(name);
+        };
+        const toggle = () => {
+            const isDark = root.getAttribute('data-coreui-theme') === 'dark';
+            set(isDark ? 'light' : localStorage.getItem('bambu-run-dark-theme') || 'dark');
+        };
+        show(get());
+        return { get, set, toggle };
+    })();
+</script>

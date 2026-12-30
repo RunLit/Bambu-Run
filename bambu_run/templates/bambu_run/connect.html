@@ -1,0 +1,153 @@
+{% extends "bambu_run/ai_tool.html" %}
+{% load static %}
+
+{% block title %}Connect your AI agent{% endblock %}
+{% block tool_title %}Connect your AI agent{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'bambu_run/css/settings.css' %}">
+{{ block.super }}
+{% endblock %}
+
+{% block tool %}
+<div class="tool-scroll">
+<div class="connect tool-column" id="connect" data-app="{{ app }}">
+    <h2>Connect this Bambu Run MCP server to your own AI agent</h2>
+    <p>Then ask about your prints and filament right where you already work.</p>
+    {% if problem %}<div class="alert alert-danger" role="alert">{{ problem }}</div>{% endif %}
+
+    <div class="connect-apps" id="connect-apps">
+        <button type="button" data-pick="claude-code" aria-pressed="false">Claude Code</button>
+        <button type="button" data-pick="claude-desktop" aria-pressed="false">Claude Desktop</button>
+        <button type="button" data-pick="codex" aria-pressed="false">Codex</button>
+        <button type="button" data-pick="chatgpt" aria-pressed="false">ChatGPT</button>
+        <button type="button" data-pick="cursor" aria-pressed="false">Cursor</button>
+        <button type="button" data-pick="gemini-cli" aria-pressed="false">Gemini CLI</button>
+        <button type="button" data-pick="other" aria-pressed="false">Another agent</button>
+    </div>
+
+    <div data-not-possible="chatgpt" hidden>
+        <h3 class="h6">ChatGPT can't connect yet</h3>
+        <p class="text-body-secondary">It only takes MCP servers on a public https address that have a sign-in page or no protection at all. Use Codex, or pick a ChatGPT model in <a href="{% url 'bambu_run:chat' %}">AI Tool</a>.</p>
+    </div>
+
+    <ol class="connect-steps" id="connect-steps">
+        {% if not is_mcp_on %}
+        <li>
+            <h3>Turn on the MCP server</h3>
+            <p>It is off, so nothing can connect. Every agent needs a key, also after you turn it on.</p>
+            <form method="post" action="{% url 'bambu_run:mcp_switch' %}">
+                {% csrf_token %}
+                <input type="hidden" name="is_on" value="true"><input type="hidden" name="back" value="connect"><input type="hidden" name="app">
+                <button type="submit" class="btn btn-primary">Turn on</button>
+            </form>
+        </li>
+        {% else %}
+        <li{% if new_key %} class="is-done"{% endif %}>
+            <h3>Make a key</h3>
+            {% if new_key %}
+            <p>Your key is filled in below. Copy it now: for your safety it is shown only once.</p>
+            {% else %}
+            <form method="post" action="{% url 'bambu_run:access_key_create' %}">
+                {% csrf_token %}
+                <input type="hidden" name="app">
+                <p>What may the agent do? You can take the key back in Settings.</p>
+                <div class="mb-2" data-only-other hidden><input type="text" class="form-control" name="name" maxlength="100" placeholder="Name of the agent" aria-label="Name of the agent"></div>
+                <div class="d-flex flex-wrap gap-2">
+                    <button type="submit" class="btn btn-primary" name="can_add" value="false">Read only</button>
+                    <button type="submit" class="btn btn-outline-primary" name="can_add" value="true">Read, and add filament and charts</button>
+                </div>
+            </form>
+            {% endif %}
+        </li>
+        <li id="connect-setup">
+    <section data-app="claude-code" data-name="Claude Code" hidden>
+        <h3>Run this in a terminal</h3>
+        
+        <div class="copy">
+            <pre data-copy-text>claude mcp add --transport http bambu-run {{ mcp_url }} --header "Authorization: Bearer {{ new_key|default:'YOUR_KEY' }}"</pre>
+            <button type="button" data-copy aria-label="Copy" title="Copy"><i class="bi bi-copy"></i></button>
+        </div>
+    </section>
+    <section data-app="claude-desktop" data-name="Claude Desktop" hidden>
+        <h3>Add this to <code>claude_desktop_config.json</code></h3>
+        <p>In Claude Desktop, open Settings, Developer, Edit Config. It needs <a href="https://nodejs.org" target="_blank" rel="noopener">Node.js</a>. Restart Claude afterwards.</p>
+        <div class="copy">
+            <pre data-copy-text>{% verbatim %}{
+  "mcpServers": {
+    "bambu-run": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "{% endverbatim %}{{ mcp_url }}{% verbatim %}", <span data-if-http>"--allow-http", </span>"--header", "Authorization:${KEY}"],
+      "env": {"KEY": "Bearer {% endverbatim %}{{ new_key|default:'YOUR_KEY' }}{% verbatim %}"}
+    }
+  }
+}{% endverbatim %}</pre>
+            <button type="button" data-copy aria-label="Copy" title="Copy"><i class="bi bi-copy"></i></button>
+        </div>
+    </section>
+    <section data-app="codex" data-name="Codex" hidden>
+        <h3>Add this to <code>~/.codex/config.toml</code></h3>
+        <p>For the Codex app, its editor extension and the terminal.</p>
+        <div class="copy">
+            <pre data-copy-text>[mcp_servers.bambu-run]
+url = "{{ mcp_url }}"
+http_headers = { "Authorization" = "Bearer {{ new_key|default:'YOUR_KEY' }}" }</pre>
+            <button type="button" data-copy aria-label="Copy" title="Copy"><i class="bi bi-copy"></i></button>
+        </div>
+    </section>
+    <section data-app="cursor" data-name="Cursor" hidden>
+        <h3>Add this to <code>~/.cursor/mcp.json</code></h3>
+        
+        <div class="copy">
+            <pre data-copy-text>{
+  "mcpServers": {
+    "bambu-run": {
+      "url": "{{ mcp_url }}",
+      "headers": {"Authorization": "Bearer {{ new_key|default:'YOUR_KEY' }}"}
+    }
+  }
+}</pre>
+            <button type="button" data-copy aria-label="Copy" title="Copy"><i class="bi bi-copy"></i></button>
+        </div>
+    </section>
+    <section data-app="gemini-cli" data-name="Gemini CLI" hidden>
+        <h3>Add this to <code>~/.gemini/settings.json</code></h3>
+        
+        <div class="copy">
+            <pre data-copy-text>{
+  "mcpServers": {
+    "bambu-run": {
+      "httpUrl": "{{ mcp_url }}",
+      "headers": {"Authorization": "Bearer {{ new_key|default:'YOUR_KEY' }}"}
+    }
+  }
+}</pre>
+            <button type="button" data-copy aria-label="Copy" title="Copy"><i class="bi bi-copy"></i></button>
+        </div>
+    </section>
+    <section data-app="other" data-name="Another agent" hidden>
+        <h3>Enter this address and header</h3>
+        <p>For any agent that supports MCP over HTTP.</p>
+        <div class="copy">
+            <pre data-copy-text>{{ mcp_url }}
+Authorization: Bearer {{ new_key|default:'YOUR_KEY' }}</pre>
+            <button type="button" data-copy aria-label="Copy" title="Copy"><i class="bi bi-copy"></i></button>
+        </div>
+    </section>
+            <p class="mt-2 mb-0" data-if-not-encrypted hidden>This address isn't encrypted, so others on your network could read the key. Use https before you open it to the internet.</p>
+        </li>
+        <li id="connect-test">
+            <h3>Ask it something</h3>
+            <p>For example: what is my printer doing now?</p>
+            {% if new_key %}<p class="mb-0" id="connect-wait" data-url="{% url 'bambu_run:access_key_used' new_key_pk %}"><span class="spinner-border spinner-border-sm"></span> Waiting for the first connection...</p>{% endif %}
+        </li>
+        {% endif %}
+    </ol>
+</div>
+</div>
+{% endblock %}
+
+{% block tool_js %}
+<script src="{% static 'bambu_run/js/copy.js' %}"></script>
+<script src="{% static 'bambu_run/js/connect.js' %}"></script>
+{% endblock %}

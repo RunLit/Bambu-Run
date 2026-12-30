@@ -1,26 +1,42 @@
-// The Settings page: show the address this browser really uses, and copy buttons.
+// The Settings page: its tabs, and the look, which is saved in this browser.
 (() => {
     const page = document.getElementById('bambu-settings');
 
-    // Behind a proxy the server may not know that the outside address is https
-    page.querySelectorAll('[data-copy-text]').forEach(input => {
-        input.value = input.value.replaceAll(page.dataset.origin, location.origin);
-    });
+    // ---------- tabs, with their name in the address ----------
 
-    const isLocal = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
-    page.querySelectorAll('[data-if-not-encrypted]').forEach(warning => {
-        warning.hidden = location.protocol === 'https:' || isLocal;
-    });
+    const tabs = [...page.querySelectorAll('[data-tab]')];
+    const open = name => {
+        const picked = tabs.find(tab => tab.dataset.tab === name) || tabs[0];
+        tabs.forEach(tab => {
+            const isPicked = tab === picked;
+            tab.classList.toggle('active', isPicked);
+            tab.setAttribute('aria-selected', String(isPicked));
+            document.getElementById(`tab-${tab.dataset.tab}`).hidden = !isPicked;
+        });
+    };
+    tabs.forEach(tab => tab.addEventListener('click', event => {
+        event.preventDefault();
+        history.replaceState(null, '', `#${tab.dataset.tab}`);
+        open(tab.dataset.tab);
+    }));
+    window.addEventListener('hashchange', () => open(location.hash.slice(1)));
+    open(location.hash.slice(1));
 
-    page.addEventListener('click', async event => {
-        const button = event.target.closest('[data-copy]');
-        if (!button) return;
-        const input = button.parentElement.querySelector('[data-copy-text]');
-        input.select();
-        // The clipboard is only there on https and localhost
-        if (navigator.clipboard) await navigator.clipboard.writeText(input.value);
-        else document.execCommand('copy');
-        button.innerHTML = '<i class="bi bi-check2"></i> Copied';
-        setTimeout(() => { button.innerHTML = '<i class="bi bi-copy"></i> Copy'; }, 2000);
+    // ---------- appearance ----------
+
+    const offer = (name, value, save) => page.querySelectorAll(`input[name=${name}]`).forEach(input => {
+        input.checked = input.value === value;
+        input.addEventListener('change', () => save(input.value));
     });
+    offer('layout', localStorage.getItem('bambu-run-ai-layout') || 'studio', value => {
+        localStorage.setItem('bambu-run-ai-layout', value);
+    });
+    // A project with a look of its own doesn't have these themes
+    if (window.bambuTheme) {
+        document.getElementById('themes').hidden = false;
+        offer('theme', window.bambuTheme.get(), window.bambuTheme.set);
+        document.getElementById('themeToggle')?.addEventListener('click', () => {
+            page.querySelectorAll('input[name=theme]').forEach(input => { input.checked = input.value === window.bambuTheme.get(); });
+        });
+    }
 })();

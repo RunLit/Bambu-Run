@@ -93,8 +93,9 @@ Updating from an older version? Follow the [0.2.0 update guide](https://github.c
 - [Docker Setup](#docker-setup)
 - [Tracking Unopened Spools](#tracking-unopened-spools)
 - [Spotlight](#spotlight)
-- [AI Chat](#ai-chat)
-- [Connecting AI Apps (MCP)](#connecting-ai-apps-mcp)
+- [AI Tool](#ai-tool)
+- [Connecting Your AI Agent (MCP)](#connecting-your-ai-agent-mcp)
+- [Appearance](#appearance)
 - [Batch Importing Filament Colors and Filament Types](#batch-importing-filament-colors-and-filament-types)
 
 ---
@@ -236,7 +237,7 @@ systemctl --user restart bambu-run-web.service
 ```
 
 You'll need a login that already exists in that database's `auth_user`
-table — this install can't create one itself without write access. AI Chat and MCP
+table — this install can't create one itself without write access. AI Tool and MCP
 don't work this way, because they save chats and keys.
 
 ---
@@ -304,36 +305,36 @@ Press **Add Chart** to make your own. Pick what to **show** and **by** what, the
 - Grams come from Bambu Cloud. The collector saves them after each print; for older prints, run `.venv/bin/python standalone/manage.py bambu_sync_cloud --limit 100` once.
 - Printers in LAN-only mode have no grams, so only the charts about prints, hours and failures work there.
 
-## AI Chat
+## AI Tool
 
-Ask about your printers and filament in plain words: *Which filament should I buy next? How much PETG did I use this year?* The AI looks it up in your own data. It can also add filament types, colors, spools, stock and Spotlight charts. It shows you what it wants to add, and nothing is saved until you press **Add**.
+Ask about your printers and filament in plain words: *What will I run out of first? When do my prints fail most?* The AI looks it up in your own data. It can also add filament types, colors, spools, stock and Spotlight charts. It shows you what it wants to add, and nothing is saved until you press **Add**.
 
 1. Open **Settings** (the cog at the bottom of the sidebar, or in the menu at the top right).
-2. Under **AI Chat**, pick Claude, ChatGPT, Gemini, Grok, or a program on your own computer such as Ollama. Paste your API key and save.
-3. Open **AI Chat** in the sidebar.
+2. Under **AI Tool**, pick Claude, ChatGPT, Gemini, Grok, or a program on your own computer such as Ollama. Paste your API key and save.
+3. Open **AI Tool** in the sidebar.
 
 - You pay the AI service for what you use. A plan like Claude Pro or ChatGPT Plus usually doesn't include an API key.
+- Pick a model under the message box. The list comes from the service itself and updates daily, so new models show up by themselves.
 - Your questions, and the data needed to answer them, go to the service you pick. With a program on your own computer they stay at home.
 - Chats are saved. Rename, delete or export them from the menu above the chat. An export as text can be given to another AI, to go on there.
 - The API key is saved encrypted with `DJANGO_SECRET_KEY`. If you change that, enter the API key again.
 
-## Connecting AI Apps (MCP)
+## Connecting Your AI Agent (MCP)
 
-AI apps that support MCP over HTTP, such as Claude Code and Cursor, can use the same data and tools. This is off until you turn it on.
+Claude Code, Claude Desktop, Codex, Cursor, Gemini CLI and other agents that support MCP can use the same data and tools. This is off until you turn it on.
 
-1. Open **Settings** and press **Turn on** under **AI apps**.
-2. Make a key for each app. **Read only** is enough for questions. **Read and add** also lets the app add filament, stock and charts.
-3. Copy the setup that is shown with the key into your app. For Claude Code it looks like this:
+Open **AI Tool → Connect your AI agent**, pick your agent and follow the steps. You get a finished setup to copy, with the key filled in. For Claude Code it looks like this:
 
 ```bash
 claude mcp add --transport http bambu-run http://<ip>/mcp --header "Authorization: Bearer br_..."
 ```
 
-- Keys work only for `/mcp`, and you can revoke them at any time. AI apps never see serial numbers, IP addresses or passwords.
+- **Read only** is enough for questions. The other choice also lets the agent add filament, stock and charts.
+- Keys work only for `/mcp`, and you can revoke them at any time in **Settings → MCP server**. Agents never see serial numbers, IP addresses or passwords.
 - To use it away from home, put Bambu-Run behind HTTPS first (a VPN, a tunnel or a reverse proxy). Over plain `http`, others on the network can read the key.
-- Apps that only accept a sign-in page instead of a key, such as the ChatGPT website, can't connect yet.
+- Apps that only accept a sign-in page instead of a key, such as ChatGPT, can't connect yet.
 
-**Used the MCP server on port 8808 before?** It is gone, and this replaces it. After updating, run `./native/bambu-run.sh update` a second time so the old service is removed, then connect your apps again as above.
+**Used the MCP server on port 8808 before?** It is gone, and this replaces it. After updating, run `./native/bambu-run.sh update` a second time so the old service is removed, then connect your agents again as above.
 
 ### Adding tools of your own
 
@@ -362,6 +363,10 @@ The AI reads the docstring and the type hints. The chat and MCP both get the too
 ## Marking a Spool as Depleted
 
 The printer can still report some filament on a spool that is empty. Press **Deplete** next to the spool in **Filament Inventory** to mark it yourself. The spool stays in the list, but no longer counts as low or opened, and new prints don't clear the mark. Press **Undo** to take it back, with the amount the printer reported.
+
+## Appearance
+
+**Settings → Appearance** has three themes: Bambu-Run Dark, Bambu-Run Light and RunLit Midnight Navy Coral. It also sets whether AI Tool fills the whole screen or stays inside the dashboard. Both are saved in the browser, so every device can have its own.
 
 ## Batch Importing Filament Colors and Filament Types
 

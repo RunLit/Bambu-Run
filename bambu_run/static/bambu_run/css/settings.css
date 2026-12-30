@@ -1,0 +1,29 @@
+/* The Settings page, and texts to copy */
+.copy { display: flex; align-items: flex-start; gap: .5rem; padding: .7rem .5rem .7rem .9rem; border: 1px solid var(--cui-border-color); border-radius: var(--cui-border-radius); background: var(--cui-tertiary-bg); }
+.copy pre { flex: 1; align-self: center; min-width: 0; margin: 0; font-size: .83rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+.copy button { flex: none; width: 2rem; height: 2rem; border: 0; border-radius: var(--cui-border-radius); background: none; color: var(--cui-secondary-color); }
+.copy button:hover { background: var(--cui-secondary-bg); color: var(--cui-body-color); }
+
+.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 1rem; }
+.look { position: relative; cursor: pointer; }
+.look input { position: absolute; opacity: 0; }
+.look-picture { display: flex; height: 8rem; border: 1px solid var(--cui-border-color); border-radius: var(--cui-border-radius-lg); overflow: hidden; background: var(--bg); }
+.look:hover .look-picture { border-color: var(--cui-primary); }
+.look input:checked + .look-picture { border-color: var(--cui-primary); box-shadow: 0 0 0 2px var(--cui-primary); }
+.look input:focus-visible + .look-picture { outline: 2px solid var(--cui-body-color); outline-offset: 4px; }
+.look strong { display: block; margin-top: .6rem; font-weight: 600; }
+.look small { color: var(--cui-secondary-color); }
+
+/* Small drawings: a menu, maybe a list, and a page with a heading, lines and a button */
+.look-menu, .look-list { flex: none; border-right: 1px solid var(--edge); background: var(--side); }
+.look-menu { width: 24%; }
+.look-list { width: 20%; }
+.look-page { flex: 1; display: flex; flex-direction: column; gap: .5rem; padding: 1rem; }
+.look-page i { display: block; height: .45rem; border-radius: 1rem; background: var(--ink); opacity: .35; }
+.look-page i:first-child { width: 55%; height: .65rem; opacity: 1; }
+.look-page i:nth-child(3) { width: 75%; }
+.look-page i:last-child { width: 32%; height: 1.1rem; margin-top: auto; background: var(--accent); opacity: 1; }
+.look-dark { --bg: #212631; --side: #2a303d; --edge: #39404f; --ink: #e6e8ee; --accent: #5d56cf; }
+.look-light { --bg: #fff; --side: #212631; --edge: #dbdfe6; --ink: #212631; --accent: #5856d6; }
+.look-midnight { --bg: #1a1a2e; --side: #16213e; --edge: #2a3a5e; --ink: #e6e6f0; --accent: #e94560; }
+.look-layout { --bg: var(--cui-body-bg); --side: var(--cui-tertiary-bg); --edge: var(--cui-border-color); --ink: var(--cui-body-color); --accent: var(--cui-primary); }

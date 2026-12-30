@@ -1,6 +1,6 @@
 from django.urls import path, re_path
 from . import views
-from .ai import chat_views, views as ai_views
+from .ai import chat_views, connect_views, views as ai_views
 from .ai.protocol import MCPView
 
 app_name = "bambu_run"
@@ -48,17 +48,21 @@ urlpatterns = [
     path("filament-types/<int:pk>/edit/", views.FilamentTypeUpdateView.as_view(), name="filament_type_update"),
     path("filament-types/<int:pk>/delete/", views.FilamentTypeDeleteView.as_view(), name="filament_type_delete"),
 
-    # Settings, and the address for AI apps
+    # Settings, and the address for AI agents
     path("settings/", ai_views.SettingsView.as_view(), name="settings"),
     path("settings/mcp/", ai_views.MCPSwitchView.as_view(), name="mcp_switch"),
-    path("settings/keys/add/", ai_views.AccessKeyCreateView.as_view(), name="access_key_create"),
+    path("settings/keys/add/", connect_views.AccessKeyCreateView.as_view(), name="access_key_create"),
     path("settings/keys/<int:pk>/revoke/", ai_views.AccessKeyRevokeView.as_view(), name="access_key_revoke"),
+    path("settings/keys/<int:pk>/used/", connect_views.AccessKeyUsedView.as_view(), name="access_key_used"),
     path("settings/services/<slug:kind>/", ai_views.AIServiceSaveView.as_view(), name="ai_service_save"),
     path("settings/services/<slug:kind>/remove/", ai_views.AIServiceRemoveView.as_view(), name="ai_service_remove"),
     re_path(r"^mcp/?$", MCPView.as_view(), name="mcp"),
 
-    # Chat routes
+    # AI Tool
     path("chat/", chat_views.ChatView.as_view(), name="chat"),
+    path("chat/connect/", connect_views.ConnectView.as_view(), name="connect"),
+    path("chat/models/", chat_views.ModelsRefreshView.as_view(), name="models_refresh"),
+    path("chat/status/", chat_views.ToolStatusView.as_view(), name="tool_status"),
     path("chat/answer/", chat_views.ChatAnswerView.as_view(), name="chat_answer"),
     path("chat/<int:pk>/", chat_views.ChatView.as_view(), name="chat"),
     path("chat/<int:pk>/answer/", chat_views.ChatAnswerView.as_view(), name="chat_answer"),

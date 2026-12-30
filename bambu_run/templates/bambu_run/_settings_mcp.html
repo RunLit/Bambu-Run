@@ -1,25 +1,11 @@
-{# AI apps that connect to Bambu Run over MCP: the switch, the address, and the keys #}
-{% if new_key %}
-<div class="card border-success mb-4" id="new-key">
-    <div class="card-header"><strong>Key for {{ new_key_name }}</strong></div>
-    <div class="card-body">
-        <p>Copy it now. For your safety it isn't saved, so you can't see it again.</p>
-        {% include 'bambu_run/_copy.html' with text=new_key %}
-        {% if mcp_url %}
-        <h6 class="mt-4">Claude Code</h6>
-        {% include 'bambu_run/_copy.html' with text='claude mcp add --transport http bambu-run '|add:mcp_url|add:' --header "Authorization: Bearer '|add:new_key|add:'"' %}
-        <h6 class="mt-4">Cursor, and other apps with an <code>mcp.json</code> file</h6>
-        {% include 'bambu_run/_copy.html' with text='{"mcpServers": {"bambu-run": {"url": "'|add:mcp_url|add:'", "headers": {"Authorization": "Bearer '|add:new_key|add:'"}}}}' %}
-        <h6 class="mt-4">Apps that ask for an address and a header</h6>
-        <p class="mb-0">The header is <code>Authorization</code>, its value is <code>Bearer</code>, a space, and the key. Apps on the web, such as claude.ai, can only reach an address that is open to the internet.</p>
-        {% endif %}
-    </div>
-</div>
-{% endif %}
-
+{# The MCP server for AI agents: the switch, the address, and the keys. New keys are made on the connect page. #}
+{% if is_unavailable %}
+{% include 'bambu_run/_settings_unavailable.html' %}
+{% else %}
+{% url 'bambu_run:connect' as connect_url %}
 <div class="card mb-4">
     <div class="card-header d-flex align-items-center">
-        <strong class="me-auto">AI apps</strong>
+        <strong class="me-auto">MCP server</strong>
         {% if mcp_url %}
         <form method="post" action="{% url 'bambu_run:mcp_switch' %}">
             {% csrf_token %}
@@ -29,10 +15,11 @@
         {% endif %}
     </div>
     <div class="card-body">
-        <p>Let AI apps like Claude, Cursor or ChatGPT read your printers and filament over MCP{% if is_mcp_on %}. This is <strong>on</strong>{% else %}. This is <strong>off</strong>: nothing can connect{% endif %}.</p>
+        <p>Your own AI agent, such as Claude Code or Codex, can use Bambu Run through this server. It is <strong>{{ is_mcp_on|yesno:'on,off' }}</strong>{% if not is_mcp_on %}: nothing can connect{% endif %}.</p>
+        {% if connect_url %}<a class="btn btn-primary mb-3" href="{{ connect_url }}"><i class="bi bi-plug"></i> Connect your AI agent</a>{% endif %}
 
         {% if is_mcp_on and mcp_url %}
-        <label class="form-label">Address</label>
+        <div class="form-label">Address</div>
         {% include 'bambu_run/_copy.html' with text=mcp_url %}
         <div class="alert alert-warning mt-3 mb-0" data-if-not-encrypted hidden>
             This address isn't encrypted, so others on the same network could read your key. Use HTTPS before you open it to the internet.
@@ -42,7 +29,7 @@
 
     <div class="card-body border-top">
         <h5>Access keys</h5>
-        <p class="text-body-secondary">Each app needs a key of its own. A key can see everything about your printers and filament, but no serial numbers, addresses or passwords.</p>
+        <p class="text-body-secondary">Each agent has a key of its own. A key can see everything about your printers and filament, but no serial numbers, addresses or passwords.</p>
         {% if keys %}
         <div class="table-responsive">
             <table class="table align-middle">
@@ -65,17 +52,9 @@
                 </tbody>
             </table>
         </div>
+        {% else %}
+        <p class="mb-0">There are no keys yet.</p>
         {% endif %}
-        <form method="post" action="{% url 'bambu_run:access_key_create' %}" class="row g-2">
-            {% csrf_token %}
-            <div class="col-md-5"><input type="text" name="name" class="form-control" maxlength="100" required placeholder="e.g. Claude on my laptop" aria-label="Name of the app"></div>
-            <div class="col-md-4">
-                <select name="can_add" class="form-select" aria-label="What the key may do">
-                    <option value="false">Read only</option>
-                    <option value="true">Read, and add filament, stock and charts</option>
-                </select>
-            </div>
-            <div class="col-md-auto"><button type="submit" class="btn btn-primary">New key</button></div>
-        </form>
     </div>
 </div>
+{% endif %}

@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.utils import timezone
 
 from bambu_run.ai import chat as chat_module, services, vault
-from bambu_run.models import AIService, Chat, ChatMessage, FilamentType
+from bambu_run.models import AIService, Chat, ChatMessage, FilamentType, Printer, PrinterMetrics
 
 KEY = "sk-very-secret-1234"
 ADD = {"type": "PC", "brand": "eSUN"}
@@ -365,7 +365,7 @@ def test_only_superusers_can_chat(client, django_user_model):
     assert client.get("/chat/").status_code == 302
     client.force_login(django_user_model.objects.create_user(username="guest", password="pw"))
     assert client.get("/chat/").status_code == client.post("/chat/answer/").status_code == 403
-    assert "AI Chat" not in client.get("/").content.decode()
+    assert "AI Tool" not in client.get("/").content.decode()
 
 
 def test_chats_are_listed_by_day(client, owner):
@@ -483,3 +483,65 @@ def test_without_cryptography_only_the_chat_is_off(client, owner, monkeypatch):
 
 def test_unknown_services_are_not_found(client, owner):
     assert save(client, "nothing").status_code == 404
+
+
+# ---------- models ----------
+
+def list_models(*names):
+    """A list of models as a service sends it, each newer than the one before"""
+    return FakeResponse(data={"data": [{"id": name, "created": number} for number, name in enumerate(names)]})
+
+
+def test_the_list_has_the_newest_first_and_only_models_that_chat(owner, service_answers):
+    service = AIService.objects.create(kind="openai", model="gpt-5", encrypted_key=vault.encrypt(KEY))
+    service_answers.append(list_models(
+        "gpt-5", "text-embedding-4-large", "gpt-image-3", "whisper-1", "gpt-6-2026-05-01", "gpt-6", "gpt-6-realtime",
+        "tts-2", "gpt-7-2026-09-09", "o9-mini"))
+    assert services.connect(service).get_models() == ["o9-mini", "gpt-7-2026-09-09", "gpt-6", "gpt-5"]
+
+
+def test_a_service_that_fails_keeps_its_old_list(client, owner, service_answers):
+    old = timezone.now() - timedelta(days=3)
+    for kind in ("claude", "openai"):
+        AIService.objects.create(kind=kind, model="old", known_models=["old"], encrypted_key=vault.encrypt(KEY))
+    AIService.objects.update(updated_at=old)
+    assert " data-old" in client.get(reverse("bambu_run:chat")).content.decode()
+    service_answers += [requests.ConnectionError(), list_models("old", "new")]
+    page = client.post(reverse("bambu_run:models_refresh")).content.decode()
+    assert page.index('data-model="new"') < page.rindex('data-model="old"')
+    failed, updated = AIService.objects.order_by("kind")
+    assert (failed.known_models, updated.known_models) == (["old"], ["new", "old"])
+    assert failed.updated_at == old < updated.updated_at
+
+
+@pytest.mark.parametrize("wish, used", [("other", "other"), ("made-up", "usual"), ("", "usual")])
+def test_only_a_model_from_the_list_is_used(client, owner, service_answers, wish, used):
+    service = AIService.objects.create(
+        kind="openai", model="usual", known_models=["usual", "other"], encrypted_key=vault.encrypt(KEY))
+    service_answers.append(FakeResponse(openai("Hi")))
+    answer = client.post(reverse("bambu_run:chat_answer"), {"text": "Hi", "service": service.pk, "model": wish})
+    b"".join(answer.streaming_content)
+    assert service_answers.sent[0]["body"]["model"] == used
+    assert f'name="model" value="{used}"' in client.get(
+        reverse("bambu_run:chat", args=[Chat.objects.get().pk])).content.decode()
+
+
+# ---------- the way back to the dashboard ----------
+
+def test_it_says_what_the_printers_do(client, owner):
+    def get_status():
+        return client.get(reverse("bambu_run:tool_status")).json()
+
+    def report(printer, **reading):
+        PrinterMetrics.objects.create(**{"device": printer, "timestamp": timezone.now(), **reading})
+
+    assert get_status()["text"] == ""
+    first, second = [Printer.objects.create(name=name, model="H2C", is_active=True) for name in ("One", "Two")]
+    report(first, gcode_state="RUNNING", print_percent=5, timestamp=timezone.now() - timedelta(hours=1))
+    assert get_status() == {"text": "Nothing is printing", "percent": 0, "is_paused": False}
+    report(first, gcode_state="RUNNING", print_percent=42)
+    assert get_status() == {"text": "One printing, 42%", "percent": 42, "is_paused": False}
+    report(first, gcode_state="PAUSE", print_percent=43)
+    assert get_status() == {"text": "One paused, 43%", "percent": 43, "is_paused": True}
+    report(second, gcode_state="PREPARE")
+    assert get_status()["text"] == "2 printers at work"

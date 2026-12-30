@@ -1,0 +1,11 @@
+{# The models of every service that is set up. The services tell which ones they have. #}
+{% for service in services %}
+<h6 class="dropdown-header">{{ service.label }}</h6>
+{% for model in service.models %}
+<button type="button" class="dropdown-item" data-service="{{ service.pk }}" data-model="{{ model }}"{% if model == service.model %} data-usual{% endif %}>{{ model }}</button>
+{% endfor %}
+{% endfor %}
+<div class="chat-models-foot"{% for service in services %}{% if service.is_old %} data-old{% endif %}{% endfor %}>
+    <span>This list updates daily</span>
+    <button type="button" class="btn btn-sm btn-link p-0" data-refresh>Refresh</button>
+</div>

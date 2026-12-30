@@ -1,0 +1,56 @@
+{% extends bambu_run_base_template %}
+{% load static %}
+{# The frame of AI Tool. It fills the whole screen (studio), or the room of a normal page when the user picks that in Settings. #}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'bambu_run/css/ai_tool.css' %}">
+<script>
+    // Set before the page shows, or it would jump
+    document.documentElement.dataset.aiLayout = localStorage.getItem('bambu-run-ai-layout') || 'studio';
+    document.documentElement.dataset.aiSide = localStorage.getItem('bambu-run-ai-side') || 'open';
+</script>
+{% endblock %}
+
+{% block content %}
+{% url 'bambu_run:settings' as settings_url %}
+<div class="tool" id="tool" data-status-url="{% url 'bambu_run:tool_status' %}" data-origin="{{ origin }}">
+    <aside class="tool-side" id="tool-side" aria-label="AI Tool">
+        <a class="tool-back" id="tool-back" href="{% url 'bambu_run:printer_dashboard' %}" title="Back to the dashboard{% if status.text %}. {{ status.text }}{% endif %}" style="--done: {{ status.percent }}%"{% if status.is_paused %} data-paused{% endif %}>
+            <span class="tool-ring"><i class="bi bi-chevron-left"></i></span>
+            <span class="tool-words"><strong>Dashboard</strong><small>{{ status.text }}</small></span>
+        </a>
+        <div class="tool-brand">
+            <span class="tool-words">AI Tool</span>
+            <button type="button" class="tool-icon-button" id="tool-collapse" aria-label="Collapse or expand the menu" title="Collapse or expand the menu"><i class="bi bi-layout-sidebar"></i></button>
+        </div>
+        <a class="tool-link" href="{% url 'bambu_run:chat' %}" title="New chat"><i class="bi bi-pencil-square"></i><span class="tool-words">New chat</span></a>
+        <a class="tool-link{% if mcp_url %} active{% endif %}" href="{% url 'bambu_run:connect' %}" title="Connect your AI agent"><i class="bi bi-plug"></i><span class="tool-words">Connect your AI agent</span></a>
+        <nav class="chat-list tool-words" aria-label="Your chats">
+            {% regroup chats by period as periods %}
+            {% for period in periods %}
+            <h2>{{ period.grouper }}</h2>
+            {% for other in period.list %}
+            <a class="nav-link{% if other == chat %} active{% endif %}" href="{% url 'bambu_run:chat' other.pk %}" title="{{ other.title }}"{% if other == chat %} aria-current="page"{% endif %}>{{ other.title }}</a>
+            {% endfor %}
+            {% endfor %}
+        </nav>
+        {% if settings_url %}<a class="tool-link tool-last" href="{{ settings_url }}#ai-tool" title="Settings"><i class="bi bi-gear"></i><span class="tool-words">Settings</span></a>{% endif %}
+    </aside>
+    <div class="tool-scrim" id="tool-scrim"></div>
+
+    <section class="tool-main">
+        <div class="tool-bar">
+            <button type="button" class="tool-icon-button d-lg-none" id="tool-open" aria-controls="tool-side" aria-expanded="false" aria-label="Menu and chats"><i class="bi bi-list"></i></button>
+            <h1 id="chat-title">{% block tool_title %}{% endblock %}</h1>
+            {% block tool_menu %}{% endblock %}
+        </div>
+        {% block tool %}{% endblock %}
+    </section>
+</div>
+{% block tool_after %}{% endblock %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'bambu_run/js/ai_tool.js' %}"></script>
+{% block tool_js %}{% endblock %}
+{% endblock %}

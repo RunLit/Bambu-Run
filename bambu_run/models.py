@@ -1084,12 +1084,12 @@ class AIService(models.Model):
     """An AI the chat can use, with the owner's own API key"""
 
     kind = models.CharField(max_length=20, unique=True, help_text="A key of bambu_run.ai.services.SERVICES")
-    model = models.CharField(max_length=200)
+    model = models.CharField(max_length=200, help_text="The one for new chats")
     url = models.CharField(max_length=500, blank=True, help_text="Only for a service of your own")
     encrypted_key = models.TextField(blank=True, help_text="See bambu_run.ai.vault")
     last_four = models.CharField(max_length=4, blank=True)
-    known_models = models.JSONField(default=list, help_text="The models this key can use")
-    updated_at = models.DateTimeField(auto_now=True)
+    known_models = models.JSONField(default=list, help_text="The models this key can use, the newest first")
+    updated_at = models.DateTimeField(auto_now=True, help_text="Also when the list of models was read")
 
     class Meta:
         db_table = "infrastructure_ai_service"
@@ -1109,6 +1109,7 @@ class Chat(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
     title = models.CharField(max_length=MAX_TITLE_LENGTH)
     service = models.ForeignKey(AIService, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    model = models.CharField(max_length=200, blank=True, help_text="Which model of the service, or its usual one")
     busy_since = models.DateTimeField(null=True, blank=True, help_text="When the answer that is being written began")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

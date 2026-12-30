@@ -1,4 +1,4 @@
-"""The Settings page: whether AI apps can connect and with which keys, and the AI services of the chat."""
+"""The Settings page: the AI services of AI Tool, whether AI agents can connect and with which keys, and the look."""
 
 from typing import Any, Dict, List
 from urllib.parse import urlsplit
@@ -11,6 +11,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import NoReverseMatch, reverse
 from django.utils import timezone
 from django.utils.decorators import method_decorator
+from django.utils.http import urlencode
 from django.views import View
 from django.views.decorators.cache import never_cache
 
@@ -19,7 +20,6 @@ from ..models import AccessKey, AIService, AISettings
 from . import ServiceError, vault
 from .services import SERVICES, connect
 
-MAX_NAME_LENGTH = 100
 MAX_MODELS_SHOWN = 40
 MIN_SECRET_LENGTH = 32
 
@@ -36,10 +36,12 @@ class SuperuserView(LoginRequiredMixin, UserPassesTestMixin, View):
         return self.request.user.is_superuser
 
 
+def back_to_tab(name: str) -> HttpResponse:
+    return redirect(f"{reverse('bambu_run:settings')}#{name}")
+
+
 class SettingsView(SuperuserView):
-    """
-    The Settings page. Making a key shows this page too, because the key is only known right then.
-    """
+    """The Settings page"""
 
     template_name = "bambu_run/settings.html"
     http_method_names = ["get"]
@@ -101,18 +103,9 @@ class MCPSwitchView(SettingsActionView):
     def act(self, request: HttpRequest) -> HttpResponse:
         AISettings.objects.update_or_create(
             pk=AISettings.load().pk, defaults={"is_mcp_on": request.POST.get("is_on") == "true"})
-        return redirect("bambu_run:settings")
-
-
-class AccessKeyCreateView(SettingsActionView):
-    """Make a key for one AI app."""
-
-    def act(self, request: HttpRequest) -> HttpResponse:
-        name = request.POST.get("name", "").strip()[:MAX_NAME_LENGTH]
-        if not name:
-            return self.refuse(request, "Give the key a name, so you know later which app uses it.")
-        can_add = request.POST.get("can_add") == "true"
-        return self.show(request, new_key=AccessKey.make(request.user, name, can_add), new_key_name=name)
+        if request.POST.get("back") == "connect":
+            return redirect(f"{reverse('bambu_run:connect')}?{urlencode({'app': request.POST.get('app', '')})}")
+        return back_to_tab("mcp")
 
 
 class AccessKeyRevokeView(SettingsActionView):
@@ -122,7 +115,7 @@ class AccessKeyRevokeView(SettingsActionView):
         key = get_object_or_404(AccessKey, pk=pk, revoked_at=None)
         key.revoked_at = timezone.now()
         key.save(update_fields=["revoked_at"])
-        return redirect("bambu_run:settings")
+        return back_to_tab("mcp")
 
 
 class AIServiceSaveView(SettingsActionView):
@@ -135,7 +128,7 @@ class AIServiceSaveView(SettingsActionView):
             self._save(request, kind)
         except ServiceError as error:
             return self.refuse(request, f"Not saved. {error}", open_kind=kind)
-        return redirect("bambu_run:settings")
+        return back_to_tab("ai-tool")
 
     @staticmethod
     def _save(request: HttpRequest, kind: str) -> None:
@@ -154,11 +147,14 @@ class AIServiceSaveView(SettingsActionView):
         if about.url and not service.encrypted_key:
             raise ServiceError(f"Paste your API key for {about.label}.")
         service.url = url
-        service.model = request.POST.get("model", "").strip() or about.model
         service.known_models = connect(service).get_models()
-        if not service.model or service.known_models and service.model not in service.known_models:
+        typed = request.POST.get("model", "").strip()
+        wishes = [typed] if typed else [service.model, about.model, *service.known_models]
+        service.model = next(
+            (model for model in wishes if model and model in (service.known_models or wishes)), "")
+        if not service.model:
             names = ", ".join(service.known_models[:MAX_MODELS_SHOWN])
-            raise ServiceError(f"Give a model that this key can use{names and f': {names}'}")
+            raise ServiceError(f"It has no model '{typed}'. It has: {names}" if names else "Give the name of a model.")
         service.save()
 
 
@@ -167,4 +163,4 @@ class AIServiceRemoveView(SettingsActionView):
 
     def act(self, request: HttpRequest, kind: str) -> HttpResponse:
         AIService.objects.filter(kind=kind).delete()
-        return redirect("bambu_run:settings")
+        return back_to_tab("ai-tool")

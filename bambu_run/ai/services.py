@@ -9,6 +9,7 @@ Each :class:`Connection` turns the saved messages into what its service wants, a
 """
 
 import json
+import re
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, Generator, Iterator, List, Optional, Sequence, Tuple, Type
@@ -30,6 +31,12 @@ CUT_OFF = "\n\n*(The answer was cut off: it got too long.)*"
 BROKEN = "The connection broke before the answer was complete."
 DECLINED = "\n\n*(The AI declined to answer this.)*"
 
+#: Words in the names of models that can't hold a conversation
+NOT_FOR_CHAT = re.compile(
+    r"(^|[-_./:])(embed\w*|image|imagen|dall-e|tts|whisper|audio|speech|live|realtime|transcribe|translate|moderation"
+    r"|sora|video|veo|lyria|music|search|robotics|aqa|davinci|babbage|turbo-instruct)($|[-_./:\d])")
+DATE_AT_THE_END = re.compile(r"-\d{4}-?\d{2}-?\d{2}$")
+
 JSON = Dict[str, Any]
 
 
@@ -50,6 +57,7 @@ class Connection:
     """One AI service, model and key"""
 
     path = ""
+    models_path = "/models"
 
     def __init__(self, url: str, key: str, model: str) -> None:
         self.url = url.rstrip("/")
@@ -57,13 +65,17 @@ class Connection:
         self.model = model
 
     def get_models(self) -> List[str]:
-        """Return the models this key can use, or nothing if the service doesn't tell. This also checks the key."""
-        response = self._request("GET", "/models")
+        """
+        Return the models this key can use for a chat, the newest first, or nothing if the service doesn't tell.
+
+        This also checks the key.
+        """
+        response = self._request("GET", self.models_path)
         if response.status_code == requests.codes.not_found:
             return []
         self._check(response)
         try:
-            return sorted(model["id"].rpartition("/")[2] for model in response.json()["data"])
+            return _sort_models(response.json()["data"])
         except (ValueError, KeyError, TypeError):
             raise ServiceError("This address doesn't answer like an AI service.") from None
 
@@ -117,6 +129,7 @@ class ClaudeConnection(Connection):
     """https://platform.claude.com/docs/en/api/messages"""
 
     path = "/messages"
+    models_path = "/models?limit=1000"
 
     def _get_headers(self) -> Dict[str, str]:
         return {"x-api-key": self.key, "anthropic-version": "2026-10-21"}
@@ -314,6 +327,14 @@ class CompletionsConnection(Connection):
         return sent
 
 
+def _sort_models(found: List[JSON]) -> List[str]:
+    found = sorted(found, key=lambda model: (str(model.get("created") or model.get("created_at") or ""), model["id"]))
+    names = [model["id"].removeprefix("models/") for model in reversed(found)]
+    chatty = [name for name in names if not NOT_FOR_CHAT.search(name)] or names
+    # A model with a date in its name is a copy of the one without
+    return [name for name in chatty if not DATE_AT_THE_END.search(name) or DATE_AT_THE_END.sub("", name) not in names]
+
+
 def _add_call_part(calls: List[JSON], part: JSON) -> None:
     """
     Add a piece of a tool call to the call it belongs to.
@@ -406,11 +427,12 @@ SERVICES: Dict[str, Service] = {
 }
 
 
-def connect(service: AIService) -> Connection:
+def connect(service: AIService, model: str = "") -> Connection:
     """
     Return the connection of a saved service.
 
+    :param model: another one than usual
     :raises ServiceError: when its key can't be read
     """
     about = SERVICES[service.kind]
-    return about.connection(about.url or service.url, decrypt(service.encrypted_key), service.model)
+    return about.connection(about.url or service.url, decrypt(service.encrypted_key), model or service.model)

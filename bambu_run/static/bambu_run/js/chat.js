@@ -216,11 +216,44 @@
     }
     scrollToEnd();
 
-    const KEY = 'bambu-run-chat-service';
-    const service = form.elements.service;
-    const last = localStorage.getItem(KEY);
-    if (!history.messages.length && [...service.options].some(option => option.value === last)) service.value = last;
-    service.addEventListener('change', () => localStorage.setItem(KEY, service.value));
+    // ---------- the menu of models ----------
+
+    const KEY = 'bambu-run-model';
+    const models = document.getElementById('chat-models');
+    const { service, model } = form.elements;
+
+    const pick = (servicePk, modelName) => {
+        const items = [...models.querySelectorAll('[data-model]')];
+        const item = items.find(other => other.dataset.service === servicePk && other.dataset.model === modelName)
+            || items.find(other => 'usual' in other.dataset);
+        items.forEach(other => other.classList.toggle('active', other === item));
+        service.value = item.dataset.service;
+        model.value = item.dataset.model;
+        document.querySelector('#chat-model span').textContent = item.dataset.model;
+    };
+    const refresh = async () => {
+        const body = new FormData();
+        body.set('csrfmiddlewaretoken', form.elements.csrfmiddlewaretoken.value);
+        const response = await fetch(models.dataset.refreshUrl, { method: 'POST', body }).catch(() => null);
+        if (!response?.ok || response.redirected) return;
+        models.innerHTML = await response.text();
+        pick(service.value, model.value);
+    };
+    models.addEventListener('click', async event => {
+        const item = event.target.closest('[data-model]');
+        if (item) {
+            pick(item.dataset.service, item.dataset.model);
+            localStorage.setItem(KEY, JSON.stringify([service.value, model.value]));
+        }
+        const button = event.target.closest('[data-refresh]');
+        if (!button) return;
+        event.stopPropagation();  // keeps the menu open
+        button.textContent = 'Refreshing...';
+        await refresh();
+    });
+    if (service.value) pick(service.value, model.value);
+    else pick(...JSON.parse(localStorage.getItem(KEY) || '[]'));
+    if (models.querySelector('[data-old]')) refresh();
 
     form.addEventListener('submit', event => { event.preventDefault(); say(form.elements.text.value); });
     form.elements.text.addEventListener('keydown', event => {

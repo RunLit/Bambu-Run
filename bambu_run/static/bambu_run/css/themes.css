@@ -1,0 +1,54 @@
+/*
+ * RunLit Midnight Navy Coral, on top of CoreUI's dark theme.
+ * Coral is for actions, mint for good news, gold for warnings and blue for links.
+ */
+[data-bambu-midnight] {
+    --cui-body-bg: #1a1a2e;
+    --cui-body-bg-rgb: 26, 26, 46;
+    --cui-body-color: #e6e6f0;
+    --cui-body-color-rgb: 230, 230, 240;
+    --cui-emphasis-color: #fff;
+    --cui-secondary-color: #9a9ab5;
+    --cui-tertiary-color: #66667f;
+    --cui-tertiary-bg: #16213e;
+    --cui-tertiary-bg-rgb: 22, 33, 62;
+    --cui-secondary-bg: #0f3460;
+    --cui-secondary-bg-rgb: 15, 52, 96;
+    --cui-border-color: #2a3a5e;
+    --cui-border-color-translucent: #2a3a5e;
+    --cui-primary: #e94560;
+    --cui-primary-rgb: 233, 69, 96;
+    --cui-success: #4ecca3;
+    --cui-success-rgb: 78, 204, 163;
+    --cui-warning: #f0c040;
+    --cui-warning-rgb: 240, 192, 64;
+    --cui-danger: #e94560;
+    --cui-danger-rgb: 233, 69, 96;
+    --cui-link-color: #79c0ff;
+    --cui-link-color-rgb: 121, 192, 255;
+    --cui-link-hover-color: #a5d0ff;
+    --cui-link-hover-color-rgb: 165, 208, 255;
+    --cui-code-color: #f0883e;
+}
+[data-bambu-midnight] ::selection { background: rgba(233, 69, 96, .3); }
+[data-bambu-midnight] .card { --cui-card-bg: #16213e; --cui-card-cap-bg: #16213e; --cui-card-border-color: #2a3a5e; }
+[data-bambu-midnight] .modal { --cui-modal-bg: #16213e; }
+[data-bambu-midnight] .dropdown-menu { --cui-dropdown-bg: #16213e; --cui-dropdown-link-hover-bg: #0f3460; --cui-dropdown-link-active-bg: #e94560; }
+[data-bambu-midnight] .header { --cui-header-bg: #16213e; }
+[data-bambu-midnight] .footer { --cui-footer-bg: #16213e; }
+[data-bambu-midnight] .sidebar { --cui-sidebar-bg: #16213e; --cui-sidebar-border-color: #2a3a5e; }
+[data-bambu-midnight] .sidebar-nav {
+    --cui-sidebar-nav-link-hover-bg: rgba(233, 69, 96, .08);
+    --cui-sidebar-nav-link-active-color: #ff5d76;
+    --cui-sidebar-nav-link-active-icon-color: #ff5d76;
+    --cui-sidebar-nav-link-active-bg: rgba(233, 69, 96, .14);
+}
+[data-bambu-midnight] .sidebar-nav .nav-link.active { box-shadow: inset 2px 0 #e94560; }
+[data-bambu-midnight] .sidebar-brand { color: #e6e6f0; }
+[data-bambu-midnight] .form-control, [data-bambu-midnight] .form-select { background-color: #14141e; border-color: #2a3a5e; }
+[data-bambu-midnight] .form-check-input:checked { background-color: #e94560; border-color: #e94560; }
+/* CoreUI's buttons have colors of their own. Dark text on coral and mint is easier to read than white. */
+[data-bambu-midnight] .btn-primary { --cui-btn-bg: #e94560; --cui-btn-border-color: #e94560; --cui-btn-color: #14141e; --cui-btn-hover-bg: #ff5d76; --cui-btn-hover-border-color: #ff5d76; --cui-btn-hover-color: #14141e; --cui-btn-active-bg: #ff5d76; --cui-btn-active-border-color: #ff5d76; --cui-btn-active-color: #14141e; --cui-btn-disabled-bg: #e94560; --cui-btn-disabled-border-color: #e94560; --cui-btn-disabled-color: #14141e; }
+[data-bambu-midnight] .btn-outline-primary { --cui-btn-color: #ff5d76; --cui-btn-border-color: #e94560; --cui-btn-hover-bg: #e94560; --cui-btn-hover-border-color: #e94560; --cui-btn-hover-color: #14141e; --cui-btn-active-bg: #e94560; --cui-btn-active-border-color: #e94560; --cui-btn-active-color: #14141e; }
+[data-bambu-midnight] .btn-success { --cui-btn-bg: #4ecca3; --cui-btn-border-color: #4ecca3; --cui-btn-color: #14141e; --cui-btn-hover-bg: #6bd8b5; --cui-btn-hover-border-color: #6bd8b5; --cui-btn-hover-color: #14141e; }
+[data-bambu-midnight] .btn-outline-secondary { --cui-btn-color: #9a9ab5; --cui-btn-border-color: #2a3a5e; --cui-btn-hover-bg: #0f3460; --cui-btn-hover-border-color: #0f3460; --cui-btn-hover-color: #e6e6f0; }
