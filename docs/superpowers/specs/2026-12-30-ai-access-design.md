@@ -1,0 +1,202 @@
+# AI access, step 1: MCP and Settings
+
+Status: approved and built.
+
+## Why
+
+Let an owner ask any AI app about their printer and filament, and let it add things to the inventory, safely, at home
+or over the internet. It should be a main feature of Bambu-Run, easy to switch on, and able to work next to the tools
+of other apps.
+
+The whole feature comes in three steps. This document covers only step 1.
+
+1. **MCP and Settings**: outside AI apps can connect.
+2. **Chat**: a chat page inside Bambu-Run, with history and export, using the owner's own AI API key.
+3. **More connections**: OAuth sign-in for apps that need it, and outside MCP servers inside the chat.
+
+## Goals
+
+- One address, `/mcp`, served by the web app that already runs.
+- Reads everything about printers and filament, except what is on the hidden list.
+- Adds types, colors, spools, stock and charts, with the same checks as the pages.
+- A Settings page to switch MCP on or off and to manage access keys.
+- Another Django app adds its own tools with one line in settings.
+
+## Not in this step
+
+- Chat, AI provider keys and OAuth sign-in.
+- Editing, deleting or controlling the printer.
+- Raw SQL.
+- A `stdio` server. AI apps that can only start a local program need a bridge.
+
+It would be a failure if an install becomes reachable without a key, if an upgrade switches MCP on by itself, or if the
+AI gives different numbers from the pages.
+
+## Approaches
+
+| | For | Against |
+|---|---|---|
+| **A view in the web app (chosen)** | No extra server, port or package. Python 3.9 works. Settings can control it | About 120 lines of protocol code to keep up to date |
+| Repair the separate MCP server | Least change | Second process and port, Python 3.10+, hard to control from a page |
+| A view that uses an MCP library | Less protocol code | Python 3.10+, many more packages |
+
+MCP version 2026-07-28 removed sessions, so each request stands alone. A throwaway test of the chosen way worked with
+the official Python client, in both the new and the older protocol.
+
+## How it fits together
+
+```
+AI app ── POST /mcp + key ──> view ──> key check ──> tool list ──> tool ──> forms and models
+Owner  ── login ───────────> Settings page ──> on/off, keys
+```
+
+New package `bambu_run/ai/`:
+
+| File | Job |
+|---|---|
+| `protocol.py` | The MCP view: reads a message, checks the key, sends the answer |
+| `registry.py` | Finds the tools listed in settings and describes them |
+| `query.py` | The allowed tables and fields, and the query built from them |
+| `tools.py` | Bambu-Run's own tools |
+| `views.py` | The Settings page |
+
+`registry.py` and the tools know nothing about MCP. The chat in step 2 calls the same functions directly.
+
+## Tools
+
+Every name starts with `bambu_`, so tools of several apps don't clash.
+
+### Read
+
+| Tool | Answers |
+|---|---|
+| `describe_data` | Which tables and fields exist |
+| `query_data` | Rows or grouped totals from one table: filters, grouping, sorting, limit |
+| `printer_status` | What each printer does now, its AMS, and its errors. Also while paused |
+| `statistics` | Used, prints, hours, failures, weeks left. Built on `spotlight.py` |
+| `filament_stock` | Sealed boxes and opened spools per product. Built on `stock.py` |
+
+- Tables: printers, readings, print jobs, filament use, spools, types, colors, stock, stock changes, charts, nozzles.
+- Hidden: serial numbers, IP addresses, RFID ids, user accounts, cloud ids and links, raw cloud and printer data, and
+  everything in the AI tables below.
+- Fields are allowed one by one. A test fails when a model has a field that is neither allowed nor hidden, so a new
+  field can't leak or be forgotten.
+- Filters, grouping, sorting and totals use the same allowed list as the output.
+- The device table can hold things that are not printers. Only printers are ever returned.
+- Times use `BAMBU_RUN_TIMEZONE`. Text filters ignore upper and lower case.
+- At most 500 rows. A cut-off answer says so.
+
+### Add
+
+| Tool | Uses | Must also |
+|---|---|---|
+| `add_filament_type` | `FilamentTypeForm` | Refuse a type that exists, also when the sub-type is empty |
+| `add_filament_color` | `FilamentColorForm` | Rename matching spools like the page does, and say how many |
+| `add_filament` | `FilamentForm` | Accept no RFID or AMS fields, see below |
+| `add_stock` | `StockAddForm` | Say if it created a new product |
+| `add_chart` | `SpotlightChartForm` | Refuse options that don't fit and list the ones that do. The form replaces them silently |
+
+- The printer adds spools it can recognise by itself. For those brands `add_filament` first refuses and explains why;
+  the AI can go on by saying the spool has no RFID tag.
+- The renaming of spools moves out of the color view into a function that the page and the tool share.
+- Each add happens completely or not at all, and returns what was saved and the page to see it.
+
+### Errors
+
+An error tells the AI what to do next, such as `'spools' has no field 'colour'. Fields: type, color, ...`. An unexpected
+error only says that something went wrong. Its details go to the server log, never to the caller.
+
+## Tools of other apps
+
+```python
+# settings.py of the project
+BAMBU_RUN_AI_TOOLS = ["bambu_run.ai.tools", "weather.ai_tools"]
+```
+
+```python
+# weather/ai_tools.py: plain functions, nothing imported from Bambu-Run
+PREFIX = "weather"
+
+def outside_now() -> dict:
+    """Temperature and humidity outside right now."""
+    return {"temperature": 21.5, "humidity": 48}
+
+READ = [outside_now]
+ADD = []
+```
+
+- The default is only `bambu_run.ai.tools`. Installing an app never adds its tools.
+- The description comes from the docstring, the arguments from the type hints.
+- Two tools with one name, or a module that can't be loaded, is an error at start-up (a Django system check).
+- Bambu-Run never names, imports or looks for another app.
+
+## Security
+
+1. **Off by default.** While off, `/mcp` answers 404, also after an upgrade.
+2. **A key on every request**, at home too. It goes in the `Authorization: Bearer` header, never in the address. The
+   check comes before anything else. A missing or wrong key gets 401.
+3. **Keys** are 32 random bytes with the prefix `br_`. The database holds only a SHA-256 hash and the last 4 characters.
+   The full key is shown once.
+4. **Two kinds of key**: "Read only" (default) and "Read and add". A read-only key doesn't see the add tools and can't
+   call them.
+5. **A key belongs to a user.** It stops working when it is revoked, or when that user is no longer an active superuser.
+6. **Only superusers** can open Settings. A project can add its own rule by subclassing the view, like the other views.
+7. **The browser login doesn't count** on `/mcp`. A request with an `Origin` that isn't this site gets 403.
+8. **Limits**: 120 requests a minute per key, counted per web process, and 1 MB per request. A large flood
+   has to be stopped by the proxy in front.
+9. **HTTPS**: Settings shows a warning when the page is opened over plain `http`.
+10. **Log**: each add is logged with the key's name, the tool and what it created. Keys are never logged.
+
+What stays: on plain `http` somebody on the same network can read a key, and names from downloaded models can try to
+mislead an AI. The limits of the key still hold in both cases.
+
+## Data
+
+| Model | Table | Fields |
+|---|---|---|
+| `AISettings` | `infrastructure_ai_settings` | `is_mcp_on` (one row) |
+| `AccessKey` | `infrastructure_ai_access_key` | `user`, `name`, `key_hash`, `last_four`, `can_add`, `created_at`, `last_used_at`, `revoked_at` |
+
+`last_used_at` is saved at most once a minute. With a read-only database these can't be saved: Settings says so and MCP
+stays off.
+
+## Settings page
+
+Reached from a cog in the user menu at the top right and at the bottom of the sidebar.
+
+```
+Settings
+  MCP              [ on ]
+  Address          http://raspberrypi.local/mcp   [copy]
+                   ! Not encrypted. Use HTTPS before opening this to the internet.
+
+  Access keys                                          [+ New key]
+  Claude laptop    Read only       br_...3f9a   used 2 h ago   [Revoke]
+  Desk assistant   Read and add    br_...81c2   never used     [Revoke]
+```
+
+After creating a key, the page shows it once, with a ready-to-paste setup for common AI apps. The parts are templates of
+their own, so a project with its own menu can include them. A link is hidden when the project has no route for it.
+
+## Removing the old MCP server
+
+The released version starts a second server on port 8808 that has no working key check, so upgrading must stop it.
+
+- Remove `mcp_tools.py`, `bambu_mcp_server`, its service file, the Docker program, port 8808, the `mcp` extra and the
+  `BAMBU_RUN_MCP_*` settings.
+- `setup.sh` and `bambu-run.sh update` stop and remove an installed `bambu-run-mcp.service`.
+- `setup.sh` no longer asks about MCP. It mentions the Settings page at the end.
+- The README tells people who used the old server how to connect again.
+
+## Checks before release
+
+- Unit tests on Python 3.9 and 3.12: each tool, each security rule above, hidden fields through every argument.
+- `statistics` equals the Spotlight page on the same data.
+- On 3.12 the official MCP client connects with the new and the older protocol, with the library as a test dependency only.
+- The official conformance checks for tools, headers and version handling.
+- `setup.sh` on a Raspberry Pi, new and as an upgrade; then a Docker build.
+- Speed of the largest grouped query on the Pi. On a Mac it took 0.6 s for 86,400 readings.
+
+## Left to the builder
+
+Exact wording, styling within the current look, the order of fields, and how functions are split inside the package.
