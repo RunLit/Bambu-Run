@@ -1,5 +1,7 @@
-from django.urls import path
+from django.urls import path, re_path
 from . import views
+from .ai import views as ai_views
+from .ai.protocol import MCPView
 
 app_name = "bambu_run"
 
@@ -45,4 +47,11 @@ urlpatterns = [
     path("filament-types/add/", views.FilamentTypeCreateView.as_view(), name="filament_type_create"),
     path("filament-types/<int:pk>/edit/", views.FilamentTypeUpdateView.as_view(), name="filament_type_update"),
     path("filament-types/<int:pk>/delete/", views.FilamentTypeDeleteView.as_view(), name="filament_type_delete"),
+
+    # Settings, and the address for AI apps
+    path("settings/", ai_views.SettingsView.as_view(), name="settings"),
+    path("settings/mcp/", ai_views.MCPSwitchView.as_view(), name="mcp_switch"),
+    path("settings/keys/add/", ai_views.AccessKeyCreateView.as_view(), name="access_key_create"),
+    path("settings/keys/<int:pk>/revoke/", ai_views.AccessKeyRevokeView.as_view(), name="access_key_revoke"),
+    re_path(r"^mcp/?$", MCPView.as_view(), name="mcp"),
 ]

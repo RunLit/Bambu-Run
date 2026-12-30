@@ -49,6 +49,7 @@
         @media (max-width: 991.98px) {
             .sidebar ~ .wrapper { margin-left: 0; }
         }
+        .sidebar-narrow-unfoldable:not(:hover) .sidebar-settings { display: none; }
         /* Theme toggle icon visibility — driven by data-coreui-theme on <html> */
         [data-coreui-theme="dark"]  .theme-icon-light { display: none; }
         [data-coreui-theme="light"] .theme-icon-dark  { display: none; }
@@ -70,6 +71,7 @@
             {% include 'bambu_run/_filament_nav.html' %}
         </ul>
         <div class="sidebar-footer border-top d-flex">
+            {% include 'bambu_run/_settings_link.html' with class='nav-link px-2 sidebar-settings' label='' %}
             <button class="sidebar-toggler" type="button"></button>
         </div>
     </div>

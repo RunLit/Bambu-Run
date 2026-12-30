@@ -1,0 +1,5 @@
+{# The cog that opens Settings, for a menu of your own. Shown only to people who can open it. "class" and "label" are optional. #}
+{% url 'bambu_run:settings' as settings_url %}
+{% if settings_url and user.is_superuser %}
+<a class="{{ class|default:'dropdown-item' }}" href="{{ settings_url }}" title="Settings" aria-label="Settings"><i class="bi bi-gear"></i>{% if label != '' %} {{ label|default:'Settings' }}{% endif %}</a>
+{% endif %}

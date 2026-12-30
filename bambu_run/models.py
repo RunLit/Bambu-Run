@@ -1,5 +1,8 @@
-from typing import Optional
+import hashlib
+import secrets
+from typing import Any, Optional
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -1008,3 +1011,70 @@ class HotendSnapshot(models.Model):
 
     def __str__(self):
         return f"{self.hotend.serial_number} @ {self.timestamp.strftime('%Y-%m-%d %H:%M:%S')}"
+
+
+class AISettings(models.Model):
+    """The switches of the Settings page. There is only one row, see :meth:`load`."""
+
+    is_mcp_on = models.BooleanField(default=False, help_text="Whether AI apps can connect at /mcp")
+
+    class Meta:
+        db_table = "infrastructure_ai_settings"
+        verbose_name = "AI Settings"
+        verbose_name_plural = "AI Settings"
+
+    def __str__(self) -> str:
+        return f"MCP {'on' if self.is_mcp_on else 'off'}"
+
+    @classmethod
+    def load(cls) -> "AISettings":
+        return cls.objects.first() or cls(pk=1)
+
+
+class AccessKey(models.Model):
+    """
+    Lets one AI app in. The key itself is shown once and never saved.
+
+    It has the rights of its user, so it stops working when that user is no longer an active superuser.
+    """
+
+    PREFIX = "br_"
+    KEY_BYTES = 32
+    LAST_FOUR = 4
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    name = models.CharField(max_length=100, help_text="Which app uses it, e.g. Claude on my laptop")
+    key_hash = models.CharField(max_length=64, unique=True, help_text="SHA-256 of the key")
+    last_four = models.CharField(max_length=4)
+    can_add = models.BooleanField(default=False, help_text="May add filament, stock and charts")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "infrastructure_ai_access_key"
+        verbose_name = "Access Key"
+        verbose_name_plural = "Access Keys"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.PREFIX}...{self.last_four})"
+
+    @classmethod
+    def make(cls, user: Any, name: str, can_add: bool) -> str:
+        """Save a new key and return it, for the only time."""
+        key = cls.PREFIX + secrets.token_urlsafe(cls.KEY_BYTES)
+        cls.objects.create(
+            user=user, name=name, can_add=can_add, key_hash=cls.hash(key), last_four=key[-cls.LAST_FOUR:])
+        return key
+
+    @classmethod
+    def find(cls, key: str) -> Optional["AccessKey"]:
+        """Return the record of a key that may be used now."""
+        return cls.objects.select_related("user").filter(
+            key_hash=cls.hash(key), revoked_at=None, user__is_active=True, user__is_superuser=True).first()
+
+    @staticmethod
+    def hash(key: str) -> str:
+        """The key is long and random, so a fast hash is enough."""
+        return hashlib.sha256(key.encode()).hexdigest()

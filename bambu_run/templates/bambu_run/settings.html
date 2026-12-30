@@ -1,0 +1,24 @@
+{% extends bambu_run_base_template %}
+{% load static %}
+
+{% block title %}Settings{% endblock %}
+
+{% block content %}
+<div class="container-fluid" id="bambu-settings" data-origin="{{ origin }}">
+    <h1 class="mb-4">Settings</h1>
+
+    {% if problem %}<div class="alert alert-danger" role="alert">{{ problem }}</div>{% endif %}
+
+    {% if is_unavailable %}
+    <div class="alert alert-warning">
+        These settings can't be read. Update the database with <code>python standalone/manage.py migrate</code>.
+    </div>
+    {% else %}
+    {% include 'bambu_run/_settings_mcp.html' %}
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'bambu_run/js/settings.js' %}"></script>
+{% endblock %}

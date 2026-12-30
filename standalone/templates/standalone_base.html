@@ -11,11 +11,17 @@
 
 {% block logout_nav %}
 {% if user.is_authenticated %}
-<li class="nav-item">
-    <form method="post" action="{% url 'logout' %}" style="margin:0;">
-        {% csrf_token %}
-        <button type="submit" class="nav-link">Logout</button>
-    </form>
+<li class="nav-item dropdown">
+    <button class="nav-link dropdown-toggle" type="button" data-coreui-toggle="dropdown" aria-expanded="false">
+        <i class="bi bi-person-circle"></i> {{ user.get_username }}
+    </button>
+    <div class="dropdown-menu dropdown-menu-end">
+        {% include 'bambu_run/_settings_link.html' %}
+        <form method="post" action="{% url 'logout' %}">
+            {% csrf_token %}
+            <button type="submit" class="dropdown-item"><i class="bi bi-box-arrow-right"></i> Logout</button>
+        </form>
+    </div>
 </li>
 {% endif %}
 {% endblock %}
