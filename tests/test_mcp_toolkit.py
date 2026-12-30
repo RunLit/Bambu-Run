@@ -7,9 +7,11 @@ server.middleware and prove which tools this toolkit's capability tags
 actually gate.
 """
 import pytest
+
+pytest.importorskip("mcp_gate")  # the optional "mcp" extra, needs a newer Python than bambu_run
+
 from mcp.client import Client
 from mcp.shared.exceptions import MCPError
-
 from mcp_gate import Gate, OpenIdentity
 
 from bambu_run.mcp.toolkit import build_toolkit

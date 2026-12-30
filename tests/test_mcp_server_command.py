@@ -1,7 +1,13 @@
 import pytest
+
+pytest.importorskip("mcp_gate")  # the optional "mcp" extra, needs a newer Python than bambu_run
+
 from mcp_gate import OpenIdentity, StaticTokenIdentity
 
-from bambu_run.management.commands.bambu_mcp_server import ALL_CAPABILITIES, _build_gate
+from bambu_run.management.commands.bambu_mcp_server import (
+    ALL_CAPABILITIES,
+    _build_gate,
+)
 from bambu_run.mcp.toolkit import build_toolkit
 
 
