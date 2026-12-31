@@ -1,5 +1,6 @@
 """The chat, with pretend AI services that answer the way the real ones do."""
 import json
+import threading
 from datetime import timedelta
 
 import pytest
@@ -340,6 +341,25 @@ def test_a_closed_browser_frees_the_chat(owner, service_answers):
     assert Chat.objects.get().busy_since
     events.close()
     assert Chat.objects.get().busy_since is None
+
+
+def test_a_silent_service_keeps_the_connection_alive(monkeypatch):
+    monkeypatch.setattr(services, "SIGN_OF_LIFE_SECONDS", 0.02)
+    go_on = threading.Event()
+
+    def think():
+        go_on.wait(5)
+        yield "Hello"
+        return "the reply"
+
+    replies = services.stay_awake(think())
+    assert [next(replies), next(replies)] == ["", ""]
+    go_on.set()
+    pieces = []
+    with pytest.raises(StopIteration) as end:
+        while True:
+            pieces.append(next(replies))
+    assert "".join(pieces) == "Hello" and end.value.value == "the reply"
 
 
 def test_it_stops_after_too_many_steps(client, owner, service_answers):

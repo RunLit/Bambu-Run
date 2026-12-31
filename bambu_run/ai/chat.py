@@ -16,7 +16,7 @@ from django.utils import timezone
 from ..models import AIService, Chat, ChatMessage
 from . import ServiceError
 from .registry import UNEXPECTED, Tool, ToolResult, get_tools
-from .services import Connection, Reply, connect
+from .services import Connection, Reply, connect, stay_awake
 
 logger = logging.getLogger(__name__)
 
@@ -98,7 +98,7 @@ def _go_on(chat: Chat, connection: Connection, tools: Dict[str, Tool], made_by: 
 
 def _ask(chat: Chat, connection: Connection, tools: Dict[str, Tool], made_by: str) -> Iterator[Event]:
     """Get one answer, show it as it comes in, and save it when it is complete."""
-    replies = connection.ask(SYSTEM, list(chat.messages.all()), list(tools.values()), made_by)
+    replies = stay_awake(connection.ask(SYSTEM, list(chat.messages.all()), list(tools.values()), made_by))
     while True:
         try:
             text = next(replies)

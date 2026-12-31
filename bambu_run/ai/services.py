@@ -9,7 +9,9 @@ Each :class:`Connection` turns the saved messages into what its service wants, a
 """
 
 import json
+import queue
 import re
+import threading
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Dict, Generator, Iterator, List, Optional, Sequence, Tuple, Type
@@ -25,6 +27,8 @@ from .vault import decrypt
 CONNECT_SECONDS = 10
 #: The longest silence. A service that thinks for a while keeps sending small signs of life.
 SILENCE_SECONDS = 300
+#: Proxies drop a connection that is quiet for a minute
+SIGN_OF_LIFE_SECONDS = 15
 MAX_TOKENS = 32_000
 MAX_ERROR_LENGTH = 300
 CUT_OFF = "\n\n*(The answer was cut off: it got too long.)*"
@@ -325,6 +329,38 @@ class CompletionsConnection(Connection):
                     {"role": "tool", "tool_call_id": result["id"], "content": result["text"]}
                     for result in message.results]
         return sent
+
+
+def stay_awake(replies: ReplyStream) -> ReplyStream:
+    """Pass an answer on, with "" as a sign of life when the service itself is silent for a while."""
+    pieces: queue.Queue = queue.Queue()
+    is_over = threading.Event()
+
+    def read() -> None:
+        try:
+            while not is_over.is_set():
+                pieces.put(("text", next(replies)))
+        except StopIteration as end:
+            pieces.put(("reply", end.value))
+        except Exception as error:
+            pieces.put(("error", error))
+        finally:
+            replies.close()
+
+    threading.Thread(target=read, daemon=True).start()
+    try:
+        while True:
+            try:
+                kind, piece = pieces.get(timeout=SIGN_OF_LIFE_SECONDS)
+            except queue.Empty:
+                kind, piece = "text", ""
+            if kind == "reply":
+                return piece
+            if kind == "error":
+                raise piece
+            yield piece
+    finally:
+        is_over.set()
 
 
 def _sort_models(found: List[JSON]) -> List[str]:
