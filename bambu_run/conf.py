@@ -56,6 +56,11 @@ class _Settings:
     def AI_TOOLS(self):
         return get_setting("BAMBU_RUN_AI_TOOLS", ["bambu_run.ai.tools"])
 
+    # What the AI is told about those extra tools. Without it, it only knows about printers.
+    @property
+    def AI_ABOUT(self):
+        return get_setting("BAMBU_RUN_AI_ABOUT", "")
+
     # Cloud sync settings
     @property
     def CLOUD_SYNC_ENABLED(self):

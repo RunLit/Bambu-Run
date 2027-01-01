@@ -223,6 +223,17 @@ def test_new_tools_do_not_break_an_old_chat(client, owner, service_answers):
     assert service_answers.sent[1]["body"]["messages"][1] == {"role": "assistant", "content": "Hello"}
 
 
+def test_the_ai_is_told_about_the_tools_of_other_apps(client, owner, service_answers):
+    service = make_service()
+    service_answers += [claude("Hello"), claude("Again")]
+    say(client, service, "Hi")
+    with override_settings(BAMBU_RUN_AI_ABOUT="The weather_ tools know the garden."):
+        say(client, service, "Hi again", Chat.objects.get())
+    before, after = (json.dumps(sent["body"]["system"]) for sent in service_answers.sent)
+    assert "weather_" not in before and "The weather_ tools know the garden." in after
+    assert service_answers.sent[1]["body"]["messages"][1] == {"role": "assistant", "content": "Hello"}
+
+
 # ---------- adding something ----------
 
 def ask_to_add(client, service, answers, *calls):

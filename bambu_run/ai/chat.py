@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from ..models import AIService, Chat, ChatMessage
 from . import ServiceError
-from .registry import UNEXPECTED, Tool, ToolResult, get_tools
+from .registry import UNEXPECTED, Tool, ToolResult, add_about, get_tools
 from .services import Connection, Reply, connect, stay_awake
 
 logger = logging.getLogger(__name__)
@@ -98,7 +98,8 @@ def _go_on(chat: Chat, connection: Connection, tools: Dict[str, Tool], made_by: 
 
 def _ask(chat: Chat, connection: Connection, tools: Dict[str, Tool], made_by: str) -> Iterator[Event]:
     """Get one answer, show it as it comes in, and save it when it is complete."""
-    replies = stay_awake(connection.ask(SYSTEM, list(chat.messages.all()), list(tools.values()), made_by))
+    replies = stay_awake(
+        connection.ask(add_about(SYSTEM), list(chat.messages.all()), list(tools.values()), made_by))
     while True:
         try:
             text = next(replies)
@@ -142,7 +143,7 @@ def _is_add(call: Dict[str, Any], tools: Dict[str, Tool]) -> bool:
 
 def _get_mark(service: AIService, model: str, tools: Dict[str, Tool]) -> str:
     """Name everything that has to stay the same for a service to recognise its own answers."""
-    told = json.dumps([SYSTEM, [(tool.name, tool.description, tool.schema) for tool in tools.values()]])
+    told = json.dumps([add_about(SYSTEM), [(tool.name, tool.description, tool.schema) for tool in tools.values()]])
     return f"{service.kind}|{model}|{hashlib.sha256(told.encode()).hexdigest()[:16]}"
 
 

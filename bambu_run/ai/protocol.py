@@ -20,7 +20,7 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
 from ..models import AccessKey, AISettings
-from .registry import Tool, get_tools
+from .registry import Tool, add_about, get_tools
 
 logger = logging.getLogger(__name__)
 
@@ -115,12 +115,13 @@ def _answer(request: HttpRequest, message: Dict[str, Any]) -> Dict[str, Any]:
     elif method == "server/discover" and is_new:
         result = {
             "supportedVersions": [VERSION, *OLDER_VERSIONS], "capabilities": {"tools": {}},
-            "instructions": INSTRUCTIONS, "_meta": {f"{_META}serverInfo": SERVER}, **cache}
+            "instructions": add_about(INSTRUCTIONS), "_meta": {f"{_META}serverInfo": SERVER}, **cache}
     elif method == "initialize" and not is_new:
         asked = params.get("protocolVersion")
         result = {
             "protocolVersion": asked if asked in OLDER_VERSIONS else OLDER_VERSIONS[0],
-            "capabilities": {"tools": {}}, "serverInfo": SERVER, "instructions": INSTRUCTIONS}
+            "capabilities": {"tools": {}}, "serverInfo": SERVER,
+            "instructions": add_about(INSTRUCTIONS)}
     elif method == "ping" and not is_new:
         result = {}
     else:

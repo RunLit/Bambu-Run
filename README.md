@@ -356,7 +356,10 @@ and list them in the settings of your project:
 
 ```python
 BAMBU_RUN_AI_TOOLS = ["bambu_run.ai.tools", "weather.ai_tools"]
+BAMBU_RUN_AI_ABOUT = "The weather_ tools know the weather at home."
 ```
+
+`BAMBU_RUN_AI_ABOUT` is optional. Without it the AI is only told about printers, so it may overlook your tools.
 
 The AI reads the docstring and the type hints. The chat and MCP both get the tools, for everybody who can use them. In your own project, also install `bambu-run[chat]` for the chat, and give gunicorn threads (`--threads 8`), because each answer keeps one busy while it comes in.
 

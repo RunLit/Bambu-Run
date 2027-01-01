@@ -95,6 +95,11 @@ def get_tools(can_add: bool) -> Dict[str, Tool]:
     return {name: tool for name, tool in _load(tuple(app_settings.AI_TOOLS)).items() if can_add or not tool.is_add}
 
 
+def add_about(instructions: str) -> str:
+    """Complete what an AI is told with what the project says about its own tools."""
+    return f"{instructions} {app_settings.AI_ABOUT}".strip()
+
+
 @lru_cache(maxsize=None)
 def _load(paths: Tuple[str, ...]) -> Dict[str, Tool]:
     tools: Dict[str, Tool] = {}

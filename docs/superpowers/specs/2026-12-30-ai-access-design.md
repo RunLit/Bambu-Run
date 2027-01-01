@@ -126,6 +126,7 @@ ADD = []
 ```
 
 - The default is only `bambu_run.ai.tools`. Installing an app never adds its tools.
+- `BAMBU_RUN_AI_ABOUT` adds a text of the project to what the AI is told, in MCP and in the chat. Empty by default.
 - The description comes from the docstring, the arguments from the type hints.
 - Two tools with one name, or a module that can't be loaded, is an error at start-up (a Django system check).
 - Bambu-Run never names, imports or looks for another app.

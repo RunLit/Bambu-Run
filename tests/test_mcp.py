@@ -205,3 +205,13 @@ def test_adding_is_logged_without_the_key(post, owner, caplog):
 
 def test_the_address_has_no_slash():
     assert reverse("bambu_run:mcp") == "/mcp"
+
+
+@override_settings(BAMBU_RUN_AI_ABOUT="The weather_ tools know the garden.")
+def test_the_ai_is_told_about_the_tools_of_other_apps(post, ask):
+    for told in (post("initialize").json(), ask("server/discover").json()):
+        assert told["result"]["instructions"] == f"{protocol.INSTRUCTIONS} The weather_ tools know the garden."
+
+
+def test_the_ai_is_told_nothing_extra_by_default(post):
+    assert post("initialize").json()["result"]["instructions"] == protocol.INSTRUCTIONS
