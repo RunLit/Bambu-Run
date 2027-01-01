@@ -62,6 +62,12 @@ It runs quietly in the background 24/7, capturing every print, filament change, 
       <img src="docs/images/spotlight.gif" alt="Scrolling through the Spotlight page while its charts draw themselves" width="100%"/>
     </td>
   </tr>
+  <tr>
+    <td colspan="2">
+      <p align="center"><strong>AI Tool</strong><br/>Ask about your prints in plain words, and the AI looks it up in your own data. <a href="#ai-tool">Chat in the dashboard</a>, or <a href="#connecting-your-ai-agent-mcp">connect your own AI agent</a> over MCP.</p>
+      <img src="docs/images/ai-tool.gif" alt="Asking AI Tool which material was used most this year, and getting the answer from the print history" width="100%"/>
+    </td>
+  </tr>
 </table>
 
 ---
