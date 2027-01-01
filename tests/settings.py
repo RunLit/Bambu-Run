@@ -1,6 +1,6 @@
 """Minimal Django settings for running bambu_run's pytest suite (in-memory SQLite)."""
 
-SECRET_KEY = "test-secret-key"
+SECRET_KEY = "only-for-tests-and-long-enough-to-pass"
 
 INSTALLED_APPS = [
     "django.contrib.auth",

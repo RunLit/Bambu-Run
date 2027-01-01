@@ -8,10 +8,13 @@ VENV_DIR="$REPO_DIR/.venv"
 MANAGE="$VENV_DIR/bin/python $REPO_DIR/standalone/manage.py"
 SERVICES="bambu-run-web.service bambu-run-collector.service"
 
-# Include MCP service if installed
-SERVICE_DIR="$HOME/.config/systemd/user"
-if [ -f "$SERVICE_DIR/bambu-run-mcp.service" ]; then
-    SERVICES="$SERVICES bambu-run-mcp.service"
+# Before 0.3.0, MCP was a service of its own that let everybody in. Now it is part of the web service.
+OLD_MCP="$HOME/.config/systemd/user/bambu-run-mcp.service"
+if [ -f "$OLD_MCP" ]; then
+    echo "Removing the old MCP service. Turn MCP on again on the Settings page."
+    systemctl --user disable --now bambu-run-mcp.service || true
+    rm "$OLD_MCP"
+    systemctl --user daemon-reload
 fi
 
 case "${1:-help}" in
@@ -31,22 +34,14 @@ case "${1:-help}" in
         systemctl --user status $SERVICES --no-pager
         ;;
     logs)
-        JOURNAL_UNITS="-u bambu-run-web -u bambu-run-collector"
-        if [ -f "$SERVICE_DIR/bambu-run-mcp.service" ]; then
-            JOURNAL_UNITS="$JOURNAL_UNITS -u bambu-run-mcp"
-        fi
-        journalctl --user $JOURNAL_UNITS -f --no-hostname
+        journalctl --user -u bambu-run-web -u bambu-run-collector -f --no-hostname
         ;;
     update)
         echo "Pulling latest code..."
         cd "$REPO_DIR" && git pull
 
         echo "Installing dependencies..."
-        EXTRAS="standalone"
-        if [ -f "$SERVICE_DIR/bambu-run-mcp.service" ]; then
-            EXTRAS="standalone,mcp"
-        fi
-        "$VENV_DIR/bin/pip" install --quiet ".[$EXTRAS]"
+        "$VENV_DIR/bin/pip" install --quiet ".[standalone]"
 
         echo "Running migrations..."
         $MANAGE migrate --noinput

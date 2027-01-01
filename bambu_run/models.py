@@ -1,5 +1,8 @@
-from typing import Optional
+import hashlib
+import secrets
+from typing import Any, Optional
 
+from django.conf import settings
 from django.db import models
 from django.utils import timezone
 
@@ -1008,3 +1011,145 @@ class HotendSnapshot(models.Model):
 
     def __str__(self):
         return f"{self.hotend.serial_number} @ {self.timestamp.strftime('%Y-%m-%d %H:%M:%S')}"
+
+
+class AISettings(models.Model):
+    """The switches of the Settings page. There is only one row, see :meth:`load`."""
+
+    is_mcp_on = models.BooleanField(default=False, help_text="Whether AI apps can connect at /mcp")
+
+    class Meta:
+        db_table = "infrastructure_ai_settings"
+        verbose_name = "AI Settings"
+        verbose_name_plural = "AI Settings"
+
+    def __str__(self) -> str:
+        return f"MCP {'on' if self.is_mcp_on else 'off'}"
+
+    @classmethod
+    def load(cls) -> "AISettings":
+        return cls.objects.first() or cls(pk=1)
+
+
+class AccessKey(models.Model):
+    """
+    Lets one AI app in. The key itself is shown once and never saved.
+
+    It has the rights of its user, so it stops working when that user is no longer an active superuser.
+    """
+
+    PREFIX = "br_"
+    KEY_BYTES = 32
+    LAST_FOUR = 4
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    name = models.CharField(max_length=100, help_text="Which app uses it, e.g. Claude on my laptop")
+    key_hash = models.CharField(max_length=64, unique=True, help_text="SHA-256 of the key")
+    last_four = models.CharField(max_length=4)
+    can_add = models.BooleanField(default=False, help_text="May add filament, stock and charts")
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        db_table = "infrastructure_ai_access_key"
+        verbose_name = "Access Key"
+        verbose_name_plural = "Access Keys"
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.name} ({self.PREFIX}...{self.last_four})"
+
+    @classmethod
+    def make(cls, user: Any, name: str, can_add: bool) -> str:
+        """Save a new key and return it, for the only time."""
+        key = cls.PREFIX + secrets.token_urlsafe(cls.KEY_BYTES)
+        cls.objects.create(
+            user=user, name=name, can_add=can_add, key_hash=cls.hash(key), last_four=key[-cls.LAST_FOUR:])
+        return key
+
+    @classmethod
+    def find(cls, key: str) -> Optional["AccessKey"]:
+        """Return the record of a key that may be used now."""
+        return cls.objects.select_related("user").filter(
+            key_hash=cls.hash(key), revoked_at=None, user__is_active=True, user__is_superuser=True).first()
+
+    @staticmethod
+    def hash(key: str) -> str:
+        """The key is long and random, so a fast hash is enough."""
+        return hashlib.sha256(key.encode()).hexdigest()
+
+
+class AIService(models.Model):
+    """An AI the chat can use, with the owner's own API key"""
+
+    kind = models.CharField(max_length=20, unique=True, help_text="A key of bambu_run.ai.services.SERVICES")
+    model = models.CharField(max_length=200, help_text="The one for new chats")
+    url = models.CharField(max_length=500, blank=True, help_text="Only for a service of your own")
+    encrypted_key = models.TextField(blank=True, help_text="See bambu_run.ai.vault")
+    last_four = models.CharField(max_length=4, blank=True)
+    known_models = models.JSONField(default=list, help_text="The models this key can use, the newest first")
+    updated_at = models.DateTimeField(auto_now=True, help_text="Also when the list of models was read")
+
+    class Meta:
+        db_table = "infrastructure_ai_service"
+        verbose_name = "AI Service"
+        verbose_name_plural = "AI Services"
+        ordering = ["pk"]
+
+    def __str__(self) -> str:
+        return f"{self.kind} ({self.model})"
+
+
+class Chat(models.Model):
+    """A conversation of one user with an AI"""
+
+    MAX_TITLE_LENGTH = 100
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    title = models.CharField(max_length=MAX_TITLE_LENGTH)
+    service = models.ForeignKey(AIService, null=True, blank=True, on_delete=models.SET_NULL, related_name="+")
+    model = models.CharField(max_length=200, blank=True, help_text="Which model of the service, or its usual one")
+    busy_since = models.DateTimeField(null=True, blank=True, help_text="When the answer that is being written began")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "infrastructure_ai_chat"
+        verbose_name = "Chat"
+        verbose_name_plural = "Chats"
+        ordering = ["-updated_at"]
+        indexes = [models.Index(fields=["user", "-updated_at"])]
+
+    def __str__(self) -> str:
+        return self.title
+
+
+class ChatMessage(models.Model):
+    """
+    What the user or the AI said, or what the tools answered. Messages are never changed afterwards: an AI can refuse a
+    conversation with another past than it remembers.
+    """
+
+    class Role(models.TextChoices):
+        USER = "user", "User"
+        ASSISTANT = "assistant", "AI"
+        TOOL = "tool", "Tools"
+
+    chat = models.ForeignKey(Chat, on_delete=models.CASCADE, related_name="messages")
+    role = models.CharField(max_length=10, choices=Role.choices)
+    text = models.TextField(blank=True)
+    calls = models.JSONField(default=list, help_text="The tools the AI asked for: id, name and arguments")
+    results = models.JSONField(default=list, help_text="What the tools answered: id, name, text and is_error")
+    raw = models.JSONField(default=None, null=True, blank=True, help_text="The answer as the service wrote it")
+    made_by = models.CharField(max_length=300, blank=True, help_text="The service, model and tools behind raw")
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "infrastructure_ai_chat_message"
+        verbose_name = "Chat Message"
+        verbose_name_plural = "Chat Messages"
+        ordering = ["pk"]
+
+    def __str__(self) -> str:
+        return f"{self.role}: {self.text[:50]}"

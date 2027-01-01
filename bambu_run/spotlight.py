@@ -259,6 +259,35 @@ def build_panel(options: Dict[str, str], data: FilamentData, title: str = "") ->
     }
 
 
+def get_numbers(options: Dict[str, str], data: FilamentData) -> Dict[str, Any]:
+    """
+    Return the numbers behind one chart as plain rows, with every group: a chart puts the small ones together.
+
+    A day, week or month is named by its first day, e.g. ``2026-12-01``.
+
+    :param options: from :func:`clean_options`
+    :param data: the records, read for at least these options
+    """
+    measure = MEASURES[options["measure"]]
+    table = _Table(options, data, get_period(options["period"], data.now))
+    names = [str(key) if table.kind == "time" else label.full for key, label in zip(table.keys, table.labels)]
+    split_by = options["split_by"]
+    series = [(None, table.values)]
+    if split_by:
+        series = table.get_split(split_by, table.keys, [], len(table.facts))
+    return {
+        "measure": measure.label, "unit": measure.unit, "note": measure.note, "total": _round(table.total),
+        "rows": [
+            {options["group_by"]: name, **({split_by: part.full} if part else {}), "value": _round(value)}
+            for part, values in series for name, value in zip(names, values)
+        ],
+    }
+
+
+def _round(value: Optional[float]) -> Optional[float]:
+    return None if value is None else round(value, 1)
+
+
 def _get_kicker(options: Dict[str, str]) -> str:
     """Return e.g. "Filament used by month · PLA"."""
     words = f"{MEASURES[options['measure']].label} by {DIMENSIONS[options['group_by']].label.lower()}"
@@ -371,7 +400,7 @@ class _Table:
         labels = self.labels[:len(shown)] + ([REST] if rest else [])
 
         if split_by:
-            series = self._get_split(split_by, shown, rest, MAX_ROWS if chart == "heatmap" else MAX_SERIES)
+            series = self.get_split(split_by, shown, rest, MAX_ROWS if chart == "heatmap" else MAX_SERIES)
         else:
             other = [sum(self._get_value(self.sums[key]) for key in rest)] if rest else []
             series = [(Label("", ""), self.values[:len(shown)] + other)]
@@ -388,7 +417,7 @@ class _Table:
             "unit": self.measure.unit,
         }
 
-    def _get_split(self, split_by: str, shown: List[Any], rest: List[Any], limit: int) -> List[Tuple[Label, List]]:
+    def get_split(self, split_by: str, shown: List[Any], rest: List[Any], limit: int) -> List[Tuple[Label, List]]:
         get_key = DIMENSIONS[split_by].get_key
         parts: Dict[Any, List[Fact]] = {}
         for fact in self.facts:

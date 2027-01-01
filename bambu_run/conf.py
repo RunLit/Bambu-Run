@@ -51,26 +51,15 @@ class _Settings:
     def AUTO_CREATE_BRAND(self):
         return get_setting("BAMBU_RUN_AUTO_CREATE_BRAND", "Bambu Lab")
 
-    # MCP Server settings
+    # Modules with the tools an AI can use. Add those of your own apps, see the README.
     @property
-    def MCP_API_KEY(self):
-        return get_setting("BAMBU_RUN_MCP_API_KEY", None)
+    def AI_TOOLS(self):
+        return get_setting("BAMBU_RUN_AI_TOOLS", ["bambu_run.ai.tools"])
 
+    # What the AI is told about those extra tools. Without it, it only knows about printers.
     @property
-    def MCP_HOST(self):
-        return get_setting("BAMBU_RUN_MCP_HOST", "0.0.0.0")
-
-    @property
-    def MCP_PORT(self):
-        return get_setting("BAMBU_RUN_MCP_PORT", 8808)
-
-    @property
-    def MCP_AUTH_BACKEND(self):
-        return get_setting("BAMBU_RUN_MCP_AUTH_BACKEND", None)
-
-    @property
-    def MCP_HIDE_SENSITIVE(self):
-        return get_setting("BAMBU_RUN_MCP_HIDE_SENSITIVE", False)
+    def AI_ABOUT(self):
+        return get_setting("BAMBU_RUN_AI_ABOUT", "")
 
     # Cloud sync settings
     @property

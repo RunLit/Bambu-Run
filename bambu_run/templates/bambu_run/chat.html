@@ -1,0 +1,97 @@
+{% extends "bambu_run/ai_tool.html" %}
+{% load static %}
+
+{% block title %}{% if chat %}{{ chat.title }}{% else %}AI Tool{% endif %}{% endblock %}
+{% block tool_title %}{% if chat %}{{ chat.title }}{% else %}New chat{% endif %}{% endblock %}
+
+{% block tool_menu %}
+            {% if chat %}
+            <div class="dropdown">
+                <button type="button" class="tool-icon-button" data-coreui-toggle="dropdown" aria-expanded="false" aria-label="More"><i class="bi bi-three-dots"></i></button>
+                <div class="dropdown-menu dropdown-menu-end">
+                    <button type="button" class="dropdown-item" data-coreui-toggle="modal" data-coreui-target="#chat-rename"><i class="bi bi-pencil me-2"></i>Rename</button>
+                    <a class="dropdown-item" href="{% url 'bambu_run:chat_export' chat.pk %}"><i class="bi bi-filetype-md me-2"></i>Export as text</a>
+                    <a class="dropdown-item" href="{% url 'bambu_run:chat_export' chat.pk %}?format=json"><i class="bi bi-filetype-json me-2"></i>Export as JSON</a>
+                    <div class="dropdown-divider"></div>
+                    <button type="button" class="dropdown-item text-danger" data-coreui-toggle="modal" data-coreui-target="#chat-delete"><i class="bi bi-trash me-2"></i>Delete</button>
+                </div>
+            </div>
+            {% endif %}
+{% endblock %}
+
+{% block tool %}
+<div class="tool-scroll" id="chat-scroll">
+    {% if services %}
+    <div class="chat-start" id="chat-start"{% if chat %} hidden{% endif %}>
+        <h2>Your printers remember everything.</h2>
+        <p>Find your habits, predict what runs out, chart it, restock it. Or <a href="{% url 'bambu_run:connect' %}">plug it into your own AI agent</a>.</p>
+        <div class="chat-examples">
+            <button type="button"><i class="bi bi-hourglass-split"></i>What will I run out of first?</button>
+            <button type="button"><i class="bi bi-activity"></i>What are my printing habits?</button>
+            <button type="button"><i class="bi bi-bar-chart"></i>Chart my filament use by color</button>
+            <button type="button"><i class="bi bi-exclamation-triangle"></i>When do my prints fail most?</button>
+        </div>
+    </div>
+    {% else %}
+    <div class="chat-start">
+        <h2>Bring your own AI.</h2>
+        <p>Add a key for Claude, ChatGPT, Gemini or Grok, or use a model on your own computer.</p>
+        {% url 'bambu_run:settings' as settings_url %}
+        {% if settings_url %}<a class="btn btn-primary" href="{{ settings_url }}#ai-tool">Add a key</a>{% endif %}
+    </div>
+    {% endif %}
+    <div class="chat-log tool-column" id="chat-log" aria-live="polite"></div>
+</div>
+
+{% if services %}
+<form class="chat-form" id="chat-form" action="{% if chat %}{% url 'bambu_run:chat_answer' chat.pk %}{% else %}{% url 'bambu_run:chat_answer' %}{% endif %}">
+    {% csrf_token %}
+    <input type="hidden" name="service" value="{{ picked_service.pk|default:'' }}">
+    <input type="hidden" name="model" value="{{ picked_model|default:'' }}">
+    <div class="chat-box tool-column">
+        <textarea name="text" rows="1" maxlength="20000" placeholder="Ask anything about your printing" aria-label="Your message"></textarea>
+        <div class="chat-controls">
+            <div class="dropup">
+                <button type="button" class="chat-model" id="chat-model" data-coreui-toggle="dropdown" aria-expanded="false" title="Pick a model"><span>Pick a model</span> <i class="bi bi-chevron-down"></i></button>
+                <div class="dropdown-menu chat-models" id="chat-models" data-refresh-url="{% url 'bambu_run:models_refresh' %}">{% include 'bambu_run/_ai_models.html' %}</div>
+            </div>
+            <button type="button" class="btn btn-secondary" id="chat-stop" aria-label="Stop" title="Stop" hidden><i class="bi bi-stop-fill"></i></button>
+            <button type="submit" class="btn btn-primary" aria-label="Send" title="Send"><i class="bi bi-arrow-up"></i></button>
+        </div>
+    </div>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block tool_after %}
+{% if chat %}
+<div class="modal fade" id="chat-rename" tabindex="-1" aria-labelledby="chat-rename-title" aria-hidden="true">
+    <div class="modal-dialog"><form class="modal-content" method="post" action="{% url 'bambu_run:chat_rename' chat.pk %}">
+        {% csrf_token %}
+        <div class="modal-header"><h5 class="modal-title" id="chat-rename-title">Rename chat</h5></div>
+        <div class="modal-body"><input type="text" class="form-control" name="title" maxlength="100" required value="{{ chat.title }}" aria-label="Title"></div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-coreui-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-primary">Save</button>
+        </div>
+    </form></div>
+</div>
+<div class="modal fade" id="chat-delete" tabindex="-1" aria-labelledby="chat-delete-title" aria-hidden="true">
+    <div class="modal-dialog"><form class="modal-content" method="post" action="{% url 'bambu_run:chat_delete' chat.pk %}">
+        {% csrf_token %}
+        <div class="modal-header"><h5 class="modal-title" id="chat-delete-title">Delete this chat?</h5></div>
+        <div class="modal-body">It can't be brought back. Filament that was added in it stays.</div>
+        <div class="modal-footer">
+            <button type="button" class="btn btn-outline-secondary" data-coreui-dismiss="modal">Cancel</button>
+            <button type="submit" class="btn btn-danger">Delete</button>
+        </div>
+    </form></div>
+</div>
+{% endif %}
+{{ history|json_script:"chat-history" }}
+{% endblock %}
+
+{% block tool_js %}
+<script src="{% static 'bambu_run/js/markdown.js' %}"></script>
+<script src="{% static 'bambu_run/js/chat.js' %}"></script>
+{% endblock %}

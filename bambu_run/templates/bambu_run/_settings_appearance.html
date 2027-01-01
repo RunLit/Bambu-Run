@@ -1,0 +1,37 @@
+{# The look of Bambu Run. Saved in the browser, so every device can have its own. #}
+<p class="text-body-secondary">Saved in this browser, so every device can have its own look.</p>
+<div id="themes" class="mb-5" hidden>
+    <h5 class="mb-3">Theme</h5>
+    <div class="looks">
+        <label class="look">
+            <input type="radio" name="theme" value="dark">
+            <span class="look-picture look-dark"><span class="look-menu"></span><span class="look-page"><i></i><i></i><i></i><i></i></span></span>
+            <strong>Bambu-Run Dark</strong>
+        </label>
+        <label class="look">
+            <input type="radio" name="theme" value="light">
+            <span class="look-picture look-light"><span class="look-menu"></span><span class="look-page"><i></i><i></i><i></i><i></i></span></span>
+            <strong>Bambu-Run Light</strong>
+        </label>
+        <label class="look">
+            <input type="radio" name="theme" value="midnight">
+            <span class="look-picture look-midnight"><span class="look-menu"></span><span class="look-page"><i></i><i></i><i></i><i></i></span></span>
+            <strong>RunLit Midnight Navy Coral</strong>
+        </label>
+    </div>
+</div>
+{% if chat_url %}
+<h5 class="mb-3">AI Tool layout</h5>
+    <div class="looks">
+        <label class="look">
+            <input type="radio" name="layout" value="studio">
+            <span class="look-picture look-layout"><span class="look-list"></span><span class="look-page"><i></i><i></i><i></i><i></i></span></span>
+            <strong>Studio</strong> <small>Fills the whole screen</small>
+        </label>
+        <label class="look">
+            <input type="radio" name="layout" value="dashboard">
+            <span class="look-picture look-layout"><span class="look-menu"></span><span class="look-list"></span><span class="look-page"><i></i><i></i><i></i><i></i></span></span>
+            <strong>In the dashboard</strong> <small>Keeps the menu of the dashboard</small>
+        </label>
+    </div>
+{% endif %}

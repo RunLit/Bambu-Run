@@ -1,0 +1,31 @@
+{% extends bambu_run_base_template %}
+{% load static %}
+
+{% block title %}Settings{% endblock %}
+
+{% block extra_css %}
+<link rel="stylesheet" href="{% static 'bambu_run/css/settings.css' %}">
+{% endblock %}
+
+{% block content %}
+{% url 'bambu_run:chat' as chat_url %}
+<div class="container-fluid" id="bambu-settings" data-origin="{{ origin }}">
+    <h1 class="mb-3">Settings</h1>
+    <ul class="nav nav-underline border-bottom mb-4" role="tablist">
+        <li class="nav-item" role="presentation"><a class="nav-link" role="tab" href="#ai-tool" data-tab="ai-tool">AI Tool</a></li>
+        <li class="nav-item" role="presentation"><a class="nav-link" role="tab" href="#mcp" data-tab="mcp">MCP server</a></li>
+        <li class="nav-item" role="presentation"><a class="nav-link" role="tab" href="#appearance" data-tab="appearance">Appearance</a></li>
+    </ul>
+
+    {% if problem %}<div class="alert alert-danger" role="alert">{{ problem }}</div>{% endif %}
+
+    <div id="tab-ai-tool" role="tabpanel" aria-label="AI Tool">{% include 'bambu_run/_settings_ai_tool.html' %}</div>
+    <div id="tab-mcp" role="tabpanel" aria-label="MCP server" hidden>{% include 'bambu_run/_settings_mcp.html' %}</div>
+    <div id="tab-appearance" role="tabpanel" aria-label="Appearance" hidden>{% include 'bambu_run/_settings_appearance.html' %}</div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'bambu_run/js/copy.js' %}"></script>
+<script src="{% static 'bambu_run/js/settings.js' %}"></script>
+{% endblock %}

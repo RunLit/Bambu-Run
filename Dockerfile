@@ -24,7 +24,7 @@ RUN pip install --no-cache-dir bambu-lab-cloud-api --no-deps && \
 
 # Install standalone dependencies first — cached unless pyproject.toml changes
 COPY pyproject.toml .
-RUN pip install --no-cache-dir ".[standalone,mcp]"
+RUN pip install --no-cache-dir ".[standalone]"
 
 # Copy full source and install the local package (no-deps: already installed above)
 COPY . .
@@ -41,6 +41,5 @@ RUN python standalone/manage.py collectstatic --noinput
 COPY docker/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
 
 EXPOSE 8000
-EXPOSE 8808
 
 CMD ["supervisord", "-c", "/etc/supervisor/conf.d/supervisord.conf"]

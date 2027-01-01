@@ -1,0 +1,60 @@
+{# The MCP server for AI agents: the switch, the address, and the keys. New keys are made on the connect page. #}
+{% if is_unavailable %}
+{% include 'bambu_run/_settings_unavailable.html' %}
+{% else %}
+{% url 'bambu_run:connect' as connect_url %}
+<div class="card mb-4">
+    <div class="card-header d-flex align-items-center">
+        <strong class="me-auto">MCP server</strong>
+        {% if mcp_url %}
+        <form method="post" action="{% url 'bambu_run:mcp_switch' %}">
+            {% csrf_token %}
+            <input type="hidden" name="is_on" value="{{ is_mcp_on|yesno:'false,true' }}">
+            <button type="submit" class="btn btn-sm {{ is_mcp_on|yesno:'btn-outline-secondary,btn-primary' }}" id="mcp-switch">Turn {{ is_mcp_on|yesno:'off,on' }}</button>
+        </form>
+        {% endif %}
+    </div>
+    <div class="card-body">
+        <p>Your own AI agent, such as Claude Code or Codex, can use Bambu Run through this server. It is <strong>{{ is_mcp_on|yesno:'on,off' }}</strong>{% if not is_mcp_on %}: nothing can connect{% endif %}.</p>
+        {% if connect_url %}<a class="btn btn-primary mb-3" href="{{ connect_url }}"><i class="bi bi-plug"></i> Connect your AI agent</a>{% endif %}
+
+        {% if is_mcp_on and mcp_url %}
+        <div class="form-label">Address</div>
+        {% include 'bambu_run/_copy.html' with text=mcp_url %}
+        <div class="alert alert-warning mt-3 mb-0" data-if-not-encrypted hidden>
+            This address isn't encrypted, so others on the same network could read your key. Use HTTPS before you open it to the internet.
+        </div>
+        {% endif %}
+    </div>
+
+    <div class="card-body border-top">
+        <h5>Access keys</h5>
+        <p class="text-body-secondary">Each agent has a key of its own. A key can see everything about your printers and filament, but no serial numbers, addresses or passwords.</p>
+        {% if keys %}
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead><tr><th>Name</th><th>May</th><th>Key</th><th>Last used</th><th></th></tr></thead>
+                <tbody>
+                    {% for key in keys %}
+                    <tr>
+                        <td>{{ key.name }}{% if key.user != user %} <span class="text-body-secondary">({{ key.user }})</span>{% endif %}</td>
+                        <td>{{ key.can_add|yesno:'Read and add,Read only' }}</td>
+                        <td><code>br_...{{ key.last_four }}</code></td>
+                        <td>{% if key.last_used_at %}{{ key.last_used_at|timesince }} ago{% else %}Never{% endif %}</td>
+                        <td class="text-end">
+                            <form method="post" action="{% url 'bambu_run:access_key_revoke' key.pk %}">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-sm btn-outline-danger">Revoke</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% else %}
+        <p class="mb-0">There are no keys yet.</p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}

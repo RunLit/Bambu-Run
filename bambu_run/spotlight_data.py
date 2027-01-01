@@ -240,7 +240,7 @@ class FilamentData:
         products = [product for product in self.products if is_wanted(product)] if measure in (
             "left", "owned", "weeks_left") else []
         if measure == "left":
-            return [Fact(_grams_left(spool) or 0, product=product)
+            return [Fact(grams_left(spool) or 0, product=product)
                     for product in products for spool in product.spools]
         if measure == "owned":
             return [
@@ -284,7 +284,7 @@ class FilamentData:
         facts = []
         for key, grams_per_week in pace.items():
             product = owned.get(key, names[key])
-            left = [_grams_left(spool) for spool in product.spools]
+            left = [grams_left(spool) for spool in product.spools]
             if grams_per_week and key in known and None not in left:
                 facts.append(Fact(sum(left) + product.sealed * DEFAULT_GRAMS, grams_per_week, product=product))
         return facts
@@ -298,7 +298,7 @@ class FilamentData:
         }
 
 
-def _grams_left(spool: Filament) -> Optional[float]:
+def grams_left(spool: Filament) -> Optional[float]:
     """Return what is left on a spool, or ``None`` if nobody knows."""
     if spool.percent_left is None:
         return None

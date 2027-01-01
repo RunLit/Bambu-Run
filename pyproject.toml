@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bambu-run"
-version = "0.2.0"
+version = "0.3.0"
 description = "Django reusable app for Bambu Lab 3D printer monitoring and filament inventory management"
 readme = "README.md"
 license = {text = "MIT"}
@@ -32,18 +32,24 @@ classifiers = [
 dependencies = [
     "django>=4.2",
     "bambu-lab-cloud-api",
+    "requests",
 ]
 
 [project.optional-dependencies]
+chat = [
+    "cryptography",
+]
 standalone = [
+    "cryptography",
     "gunicorn",
     "python-dotenv",
     "whitenoise",
 ]
-mcp = [
-    "mcp[cli]>=1.0",
+postgres = [
+    "psycopg2-binary",
 ]
 dev = [
+    "cryptography",
     "ruff",
     "pytest",
     "pytest-django",
