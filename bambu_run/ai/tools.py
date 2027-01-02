@@ -15,7 +15,7 @@ from ..models import FilamentColor, FilamentSnapshot, FilamentType, Printer, Pri
 from ..spotlight_data import FilamentData, grams_left
 from ..utils import match_and_update_filament_color, material_key, strip_color_padding
 from . import ToolError
-from .query import BUCKETS, LOOKUPS, MAX_ROWS, TABLES, TOTALS, run_query
+from .query import LOOKUPS, MAX_ROWS, TABLES, TIME_STEPS, TOTALS, run_query
 
 PREFIX = "bambu"
 
@@ -36,7 +36,7 @@ def describe_data() -> dict:
         "time_zone": app_settings.TIMEZONE,
         "filters": LOOKUPS,
         "totals": list(TOTALS),
-        "time_steps": list(BUCKETS),
+        "time_steps": TIME_STEPS,
         "most_rows": MAX_ROWS,
         "tables": {name: {"about": table.about, "fields": list(table.fields)} for name, table in TABLES.items()},
     }
@@ -54,10 +54,11 @@ def query_data(
     :param table: a table of describe_data
     :param fields: which fields to return, all of them if left out
     :param filters: e.g. {"type": "PLA", "percent_left__lt": 20, "started_at__gte": "2026-12-01"}
-    :param group_by: e.g. ["type"]. A time takes a step: ["started_at:month"]
+    :param group_by: e.g. ["type"]. A time takes a step: ["started_at:month"], or ["at:5min"] for readings
     :param totals: a name of your choice for each total, e.g. {"jobs": "count", "warmest": "max:nozzle_temp"}
     :param order_by: names in the answer, with a - for high to low, e.g. ["-jobs"]
-    :param limit: the most rows to return
+    :param limit: the most rows to return, 50 if left out and 500 at most. For the rest when has_more is true, ask again
+        with a filter from the last row on.
     """
     return run_query(table, fields, filters, group_by, totals, order_by, limit)
 

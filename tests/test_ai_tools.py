@@ -1,6 +1,6 @@
 """The AI tools: what they can read, that nothing else gets out, and what they add."""
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as fixed_timezone
 
 import pytest
 from django.apps import apps
@@ -18,6 +18,7 @@ from bambu_run.models import (
 from bambu_run.spotlight_data import FilamentData
 
 SECRET = "SECRET-VALUE"
+UTC = fixed_timezone.utc
 #: Fields that no AI may read, or that it has no use for. A new field goes here, or in ``bambu_run.ai.query``.
 HIDDEN = {
     "Printer": {"category", "serial_number", "ip_address", "last_updated"},
@@ -64,6 +65,12 @@ def run(name, **arguments):
     result = get_tools(can_add=True)[f"bambu_{name}"].run(arguments)
     assert not result.is_error, result.text
     return json.loads(result.text)
+
+
+def query(table, **arguments):
+    """Return the rows of query_data, each with the names of its columns."""
+    answer = run("query_data", table=table, **arguments)
+    return [dict(zip(answer["columns"], row)) for row in answer["rows"]]
 
 
 def refuse(name, **arguments):
@@ -122,9 +129,9 @@ def test_hidden_fields_are_refused_in_every_argument(printer, arguments):
 def test_other_devices_never_show(printer):
     other = Printer.all_objects.create(name="Router", model="X", category="network")
     PrinterMetrics.objects.create(device=other, gcode_state="IDLE")
-    assert [row["name"] for row in run("query_data", table="printers")["rows"]] == ["Left"]
-    assert run("query_data", table="readings")["rows"] == []
-    assert run("query_data", table="readings", totals={"n": "count"})["rows"] == [{"n": 0}]
+    assert [row["name"] for row in query("printers")] == ["Left"]
+    assert query("readings") == []
+    assert query("readings", totals={"n": "count"}) == [{"n": 0}]
 
 
 def test_every_table_can_be_read_in_full(printer, filament):
@@ -137,8 +144,8 @@ def test_every_table_can_be_read_in_full(printer, filament):
     for name in TABLES:
         answer = run("query_data", table=name)
         assert SECRET not in json.dumps(answer)
-        for row in answer["rows"]:
-            assert list(row) == described[name]["fields"]
+        assert answer["columns"] == described[name]["fields"]
+        assert all(len(row) == len(answer["columns"]) for row in answer["rows"])
 
 
 # ---------- queries ----------
@@ -149,14 +156,12 @@ def test_filters_groups_and_totals(printer):
         PrintJob.objects.create(
             device=printer, project_name=name, final_status=status, start_time=now - timedelta(days=days),
             duration_minutes=10)
-    by_status = run(
-        "query_data", table="print_jobs", group_by=["status"], totals={"jobs": "count", "time": "sum:minutes"},
-        order_by=["-jobs"])
-    assert by_status["rows"][0] == {"status": "FINISH", "jobs": 2, "time": 20}
+    by_status = query(
+        "print_jobs", group_by=["status"], totals={"jobs": "count", "time": "sum:minutes"}, order_by=["-jobs"])
+    assert by_status[0] == {"status": "FINISH", "jobs": 2, "time": 20}
 
     def names(**filters):
-        rows = run("query_data", table="print_jobs", fields=["name"], filters=filters)["rows"]
-        return [row["name"] for row in rows]
+        return [row["name"] for row in query("print_jobs", fields=["name"], filters=filters)]
 
     assert names(status="finish") == ["a", "b"]
     assert names(status__not="FINISH") == ["d", "c"]
@@ -172,10 +177,45 @@ def test_filters_groups_and_totals(printer):
 def test_days_and_times_are_in_the_time_zone_of_the_settings(printer):
     late_utc = timezone.datetime(2026, 1, 1, 20, tzinfo=timezone.timezone.utc)  # already the 2nd in Sydney
     PrintJob.objects.create(device=printer, project_name="a", start_time=late_utc)
-    rows = run("query_data", table="print_jobs", group_by=["started_at:day"], totals={"n": "count"})["rows"]
+    rows = query("print_jobs", group_by=["started_at:day"], totals={"n": "count"})
     assert rows == [{"started_at:day": "2026-01-02T00:00+11:00", "n": 1}]
-    assert run("query_data", table="print_jobs", filters={"started_at__gte": "2026-01-02"})["rows"]
-    assert not run("query_data", table="print_jobs", filters={"started_at__gte": "2026-01-03"})["rows"]
+    assert query("print_jobs", filters={"started_at__gte": "2026-01-02"})
+    assert not query("print_jobs", filters={"started_at__gte": "2026-01-03"})
+
+
+def test_two_readings_in_one_minute_can_be_told_apart(printer):
+    for second in (4, 34):
+        PrinterMetrics.objects.create(
+            device=printer, nozzle_temp=200 + second, timestamp=datetime(2026, 1, 1, 10, 0, second, tzinfo=UTC))
+    rows = query("readings", fields=["at", "nozzle_temp"], order_by=["at"])
+    assert [row["at"] for row in rows] == ["2026-01-01T10:00:04+00:00", "2026-01-01T10:00:34+00:00"]
+    later = query("readings", fields=["nozzle_temp"], filters={"at__gt": rows[0]["at"]})
+    assert later == [{"nozzle_temp": 234}]
+
+
+@pytest.mark.parametrize("step, expected", [
+    ("minute", [("10:04", 10, 1), ("10:05", 25, 2), ("10:29", 61, 1), ("10:30", 80, 1)]),
+    ("5min", [("10:00", 10, 1), ("10:05", 25, 2), ("10:25", 61, 1), ("10:30", 80, 1)]),
+    ("15min", [("10:00", 20, 3), ("10:15", 61, 1), ("10:30", 80, 1)]),
+    ("30min", [("10:00", 30.25, 4), ("10:30", 80, 1)]),
+    ("hour", [("10:00", 40.2, 5)]),
+])
+@override_settings(BAMBU_RUN_TIMEZONE="Australia/Sydney")
+def test_readings_in_steps_of_minutes(printer, step, expected):
+    for minute, second, temp in ((4, 59, 10), (5, 0, 20), (5, 30, 30), (29, 59, 61), (30, 0, 80)):
+        PrinterMetrics.objects.create(
+            device=printer, bed_temp=temp, timestamp=datetime(2025, 12, 31, 23, minute, second, tzinfo=UTC))
+    rows = query("readings", group_by=[f"at:{step}"], totals={"bed": "avg:bed_temp", "n": "count"},
+                 order_by=[f"at:{step}"])
+    assert [tuple(row.values()) for row in rows] == [
+        (f"2026-01-01T{time}+11:00", bed, count) for time, bed, count in expected]
+
+
+def test_averages_are_rounded(printer):
+    for temp in (20, 20, 25):
+        PrinterMetrics.objects.create(device=printer, bed_temp=temp)
+    assert query("readings", totals={"bed": "avg:bed_temp", "none": "avg:chamber_temp"}) == [
+        {"bed": 21.67, "none": None}]
 
 
 @pytest.mark.parametrize("arguments, words", [
@@ -186,6 +226,9 @@ def test_days_and_times_are_in_the_time_zone_of_the_settings(printer):
     ({"table": "spools", "group_by": ["type"]}, "totals"),
     ({"table": "spools", "totals": {"a": "avg:type"}}, "number"),
     ({"table": "spools", "totals": {"a": "avg"}}, "needs a field"),
+    ({"table": "spools", "group_by": ["type:5min"], "totals": {"a": "count"}}, "'type' isn't a time"),
+    ({"table": "spools", "group_by": ["purchase_date:month"], "totals": {"a": "count"}}, "isn't a time"),
+    ({"table": "readings", "group_by": ["at:10min"], "totals": {"a": "count"}}, "minute, 5min, 15min, 30min, hour"),
     ({"table": "spools", "limit": "many"}, "integer"),
     ({"table": "spools", "filter": {}}, "filters"),
     ({}, "Missing: table"),
@@ -197,7 +240,7 @@ def test_a_wrong_question_says_what_is_right(db, arguments, words):
 def test_what_is_left_is_what_the_pages_show(db):
     for percent, tag in ((40, None), (-5, "A" * 32), (-1, None)):
         Filament.objects.create(type="PLA", brand="X", color="Red", remaining_percent=percent, tray_uuid=tag)
-    rows = run("query_data", table="spools", fields=["id", "percent_left"])["rows"]
+    rows = query("spools", fields=["id", "percent_left"])
     assert {row["id"]: row["percent_left"] for row in rows} == {
         spool.pk: spool.percent_left for spool in Filament.objects.all()}
 

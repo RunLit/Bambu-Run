@@ -8,12 +8,12 @@ ids, cloud ids and accounts are left out on purpose.
 import zoneinfo
 from dataclasses import dataclass
 from datetime import datetime, time
-from typing import Any, Dict, List, Optional, Type, Union
+from typing import Any, Dict, List, Optional, Set, Type, Union
 
 from django.core.exceptions import FieldError, ValidationError
 from django.db.models import (
-    Avg, Case, CharField, Count, DateTimeField, DecimalField, F, Field, IntegerField, Max, Min, Model, Q, QuerySet, Sum,
-    TextField, Value, When,
+    Aggregate, Avg, Case, CharField, Count, DateTimeField, DecimalField, F, Field, Func, IntegerField, Max,
+    Min, Model, Q, QuerySet, Sum, TextField, Value, When,
 )
 from django.db.models.expressions import BaseExpression
 from django.db.models.functions import TruncDay, TruncHour, TruncMonth, TruncWeek
@@ -31,7 +31,10 @@ DEFAULT_ROWS = 50
 MAX_ROWS = 500
 LOOKUPS = ("exact", "not", "contains", "gt", "gte", "lt", "lte", "in", "isnull")
 TOTALS = {"count": Count, "sum": Sum, "avg": Avg, "min": Min, "max": Max}
+MINUTES = {"minute": 1, "5min": 5, "15min": 15, "30min": 30}
 BUCKETS = {"hour": TruncHour, "day": TruncDay, "week": TruncWeek, "month": TruncMonth}
+TIME_STEPS = (*MINUTES, *BUCKETS)
+AVERAGE_DIGITS = 2
 #: Names in the query start with these, so they never clash with a field of the model
 _FIELD, _GROUP, _TOTAL = "field_", "group_", "total_"
 
@@ -40,6 +43,25 @@ _PERCENT_LEFT = Case(
     When(Q(remaining_percent__lt=0) & (Q(tray_uuid__gt="") | Q(tag_uid__gt="")), then=Value(0)),
     When(remaining_percent__lt=0, then=Value(None)),
     default=F("remaining_percent"), output_field=IntegerField(null=True))
+
+
+class CutToMinutes(Func):
+    """
+    The start of the step of some minutes that a time is in. Django itself only cuts to one minute or an hour.
+
+    It counts in UTC, so the hour that comes twice when the clocks go back stays two.
+    """
+
+    template = "to_timestamp(floor(extract(epoch from %(expressions)s) / %(seconds)s) * %(seconds)s)"
+    output_field = DateTimeField()
+
+    def __init__(self, column: str, minutes: int) -> None:
+        super().__init__(column, seconds=minutes * 60)
+
+    def as_sqlite(self, compiler: Any, connection: Any, **context: Any) -> Any:
+        seconds = "CAST(strftime('%%%%s', %(expressions)s) AS INTEGER)"
+        return self.as_sql(
+            compiler, connection, template=f"datetime({seconds} / %(seconds)s * %(seconds)s, 'unixepoch')", **context)
 
 
 @dataclass(frozen=True)
@@ -140,7 +162,8 @@ TABLES: Dict[str, Table] = {
         order="position"),
     "readings": Table(
         PrinterMetrics,
-        "What a printer reported, about every 30 seconds. That is a lot: filter on at, and use totals.",
+        "What a printer reported, about every 30 seconds. That is a lot: filter on at, and use totals per at:hour or "
+        "at:5min. For single readings, ask for a short time and only the fields you need.",
         {**_same(
             "id", "nozzle_temp", "nozzle_target_temp", "bed_temp", "bed_target_temp", "chamber_temp",
             "nozzle_diameter", "nozzle_type", "nozzle_temp_left", "nozzle_target_temp_left", "nozzle_diameter_left",
@@ -178,7 +201,7 @@ def run_query(
     order_by: Optional[List[str]] = None, limit: Optional[int] = None,
 ) -> Dict[str, Any]:
     """
-    Read rows of one table, or totals per group.
+    Read rows of one table, or totals per group. The names of the columns come once, which makes the answer shorter.
 
     :raises ToolError: when something isn't allowed or doesn't exist, with what does
     """
@@ -192,14 +215,18 @@ def run_query(
     try:
         for key, value in (filters or {}).items():
             query.add_filter(key, value)
-        rows = query.get_totals(group_by or [], totals) if totals else query.get_rows(fields or list(source.fields))
         if totals and not group_by:
-            return {"rows": [rows], "has_more": False}
-        found = list(_sort(rows, order_by, query.names, None if totals else source.order)[:limit + 1])
+            found = [query.get_total(totals)]
+        else:
+            rows = query.get_groups(group_by, totals) if totals else query.get_rows(fields or list(source.fields))
+            found = list(_sort(rows, order_by, query.names, None if totals else source.order)[:limit + 1])
     except (FieldError, ValidationError, ValueError, TypeError, OverflowError):
         raise ToolError("One of the values doesn't fit its field. Times look like 2026-12-31T18:00.") from None
-    shown = [{name: row[column] for name, column in query.names.items()} for row in found[:limit]]
-    return {"rows": shown, "has_more": len(found) > limit}
+    return {
+        "columns": list(query.names),
+        "rows": [[query.read(row, column) for column in query.names.values()] for row in found[:limit]],
+        "has_more": len(found) > limit,
+    }
 
 
 class _Query:
@@ -209,6 +236,7 @@ class _Query:
         self.table = table
         self.rows = table.get_rows()
         self.names: Dict[str, str] = {}
+        self.averages: Set[str] = set()
 
     def add_filter(self, key: str, value: Any) -> None:
         name, _, lookup = key.partition("__")
@@ -240,7 +268,22 @@ class _Query:
         self.names = {name: self._use(name) for name in fields}
         return self.rows.values(*self.names.values())
 
-    def get_totals(self, group_by: List[str], totals: Dict[str, str]) -> Union[QuerySet, Dict[str, Any]]:
+    def get_total(self, totals: Dict[str, str]) -> Dict[str, Any]:
+        """Return the totals of all rows together."""
+        sums = self._make_sums(totals)  # first, because it adds the fields to the rows
+        return self.rows.aggregate(**sums)
+
+    def get_groups(self, group_by: List[str], totals: Dict[str, str]) -> QuerySet:
+        sums = self._make_sums(totals)
+        groups = {f"{_GROUP}{index}": self._make_group(wanted) for index, wanted in enumerate(group_by)}
+        self.names = {**dict(zip(group_by, groups)), **self.names}
+        return self.rows.order_by().annotate(**groups).values(*groups).annotate(**sums)
+
+    def read(self, row: Dict[str, Any], column: str) -> Any:
+        value = row[column]
+        return round(value, AVERAGE_DIGITS) if column in self.averages and value is not None else value
+
+    def _make_sums(self, totals: Dict[str, str]) -> Dict[str, Aggregate]:
         sums = {}
         for index, (name, wanted) in enumerate(totals.items()):
             kind, _, field = str(wanted).partition(":")
@@ -252,19 +295,23 @@ class _Query:
                 raise ToolError(f"'{field}' isn't a number.")
             sums[f"{_TOTAL}{index}"] = function(column)
             self.names[name] = f"{_TOTAL}{index}"
-        if not group_by:
-            found = self.rows.aggregate(**sums)
-            return {name: found[column] for name, column in self.names.items()}
+            if kind == "avg":
+                self.averages.add(f"{_TOTAL}{index}")
+        return sums
 
-        groups = {}
-        zone = zoneinfo.ZoneInfo(app_settings.TIMEZONE)
-        for index, wanted in enumerate(group_by):
-            field, _, bucket = wanted.partition(":")
-            column = self._use(field)
-            step = _pick(BUCKETS, bucket, "time step") if bucket else None
-            groups[f"{_GROUP}{index}"] = step(column, tzinfo=zone) if step else F(column)
-        self.names = {**dict(zip(group_by, groups)), **self.names}
-        return self.rows.order_by().annotate(**groups).values(*groups).annotate(**sums)
+    def _make_group(self, wanted: str) -> BaseExpression:
+        """Return what to group by, e.g. ``type`` or ``at:5min``."""
+        field, _, step = wanted.partition(":")
+        column = self._use(field)
+        if not step:
+            return F(column)
+        if step not in TIME_STEPS:
+            raise ToolError(f"No time step '{step}'. Choose from: {', '.join(TIME_STEPS)}")
+        if not isinstance(self._get_output(column), DateTimeField):
+            raise ToolError(f"'{field}' isn't a time.")
+        if step in MINUTES:
+            return CutToMinutes(column, MINUTES[step])
+        return BUCKETS[step](column, tzinfo=zoneinfo.ZoneInfo(app_settings.TIMEZONE))
 
     def _get_output(self, column: str) -> Field:
         return self.rows.query.annotations[column].output_field

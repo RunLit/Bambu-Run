@@ -157,7 +157,9 @@ def to_json(data: Any) -> str:
 
     def convert(value: Any) -> Any:
         if isinstance(value, datetime):
-            return (value.astimezone(zone) if timezone.is_aware(value) else value).isoformat(timespec="minutes")
+            # Readings come twice a minute. A whole minute, such as the start of a day, stays short.
+            precision = "seconds" if value.second else "minutes"
+            return (value.astimezone(zone) if timezone.is_aware(value) else value).isoformat(timespec=precision)
         if isinstance(value, date):
             return value.isoformat()
         if isinstance(value, Decimal):
