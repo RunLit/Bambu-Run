@@ -153,7 +153,7 @@ def test_a_question_that_needs_a_tool(client, owner, service_answers, kind):
     events = say(client, service, "How many types?")
     assert [event["type"] for event in events if event["type"] != "text"] == ["chat", "calls", "results"]
     assert text_of(events) == "Let me lookNone yet."
-    assert json.loads(events[-1 - len("None yet.")]["results"][0]["text"])["rows"] == [{"n": 0}]
+    assert json.loads(events[-1 - len("None yet.")]["results"][0]["text"])["rows"] == [[0]]
 
     chat = Chat.objects.get()
     assert (chat.title, chat.busy_since) == ("How many types?", None)

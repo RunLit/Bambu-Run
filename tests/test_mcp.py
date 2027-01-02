@@ -124,8 +124,9 @@ def test_new_apps_need_no_session(ask):
     tools = ask("tools/list").json()["result"]
     assert tools["ttlMs"] and tools["cacheScope"] == "private"
     assert all(tool["annotations"]["readOnlyHint"] for tool in tools["tools"])
-    answer = ask("tools/call", name="bambu_query_data", arguments={"table": "spools"}).json()["result"]
-    assert json.loads(answer["content"][0]["text"]) == {"rows": [], "has_more": False}
+    question = {"table": "spools", "fields": ["id"]}
+    answer = ask("tools/call", name="bambu_query_data", arguments=question).json()["result"]
+    assert json.loads(answer["content"][0]["text"]) == {"columns": ["id"], "rows": [], "has_more": False}
 
 
 def test_headers_have_to_match_the_message(ask):
